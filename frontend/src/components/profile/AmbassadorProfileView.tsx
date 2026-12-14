@@ -7,7 +7,6 @@ import {
   Gift,
   Leaf,
   Package,
-  RefreshCw,
   ShoppingBag,
   Sparkles,
   Trophy,
@@ -46,7 +45,6 @@ interface AmbassadorProfileViewProps {
   dashboard: AmbassadorDashboard | null;
   curatedProducts: Product[];
   loading: boolean;
-  onRefresh: () => void;
   onCopyCode: (code?: string) => void;
   onNavigateTab: (tab: AmbassadorTab) => void;
 }
@@ -73,7 +71,6 @@ export const AmbassadorProfileView: React.FC<AmbassadorProfileViewProps> = ({
   dashboard,
   curatedProducts,
   loading,
-  onRefresh,
   onCopyCode,
   onNavigateTab,
 }) => {
@@ -342,17 +339,6 @@ export const AmbassadorProfileView: React.FC<AmbassadorProfileViewProps> = ({
               { id: 'GIFTS', label: 'Set Quà B2A', count: referredGiftRequests.length },
               { id: 'CURATED', label: 'Góc Tuyển Chọn', count: curatedProducts.length },
             ]}
-            rightAction={
-              <button
-                type="button"
-                onClick={onRefresh}
-                disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEBF0] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] transition hover:border-[#EC4899] hover:text-[#DB2777] disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Làm mới</span>
-              </button>
-            }
           />
 
           {loading ? (

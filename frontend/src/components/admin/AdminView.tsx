@@ -4,7 +4,6 @@ import {
   LogOut,
   Menu,
   RefreshCw,
-  RotateCcw,
   ServerCrash,
   ShieldCheck,
   User,
@@ -20,7 +19,9 @@ import {
   Order,
   Product,
 } from '../../types';
+import { ThemeMode } from '../../hooks/useTheme';
 import { LotusLogo } from '../LotusLogo';
+import { ThemeSwitcher } from '../ThemeSwitcher';
 import { AmbassadorManagement } from './AmbassadorManagement';
 import { DashboardOverview } from './DashboardOverview';
 import { GiftRequestManagement } from './GiftRequestManagement';
@@ -34,8 +35,6 @@ interface AdminViewProps {
   onTabChange: (tab: AdminTab) => void;
   currentUser: AuthUser;
   onLogout: () => void;
-  onRequestReset: () => void;
-  isResetting: boolean;
   backendError: string | null;
   summary: DashboardSummary | null;
   products: Product[];
@@ -50,6 +49,9 @@ interface AdminViewProps {
     title: string,
     description?: string
   ) => void;
+  themeMode: ThemeMode;
+  resolvedTheme: 'light' | 'dark';
+  onThemeChange: (mode: ThemeMode) => void;
 }
 
 interface AdminNavItem {
@@ -65,8 +67,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onTabChange,
   currentUser,
   onLogout,
-  onRequestReset,
-  isResetting,
   backendError,
   summary,
   products,
@@ -77,10 +77,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
   loading,
   onDataChanged,
   notify,
+  themeMode,
+  resolvedTheme,
+  onThemeChange,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const profileRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -154,19 +156,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const activeNav = navItems.find((item) => item.id === activeTab) ?? navItems[0];
 
   const handleManualRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await onDataChanged();
-    } finally {
-      setRefreshing(false);
-    }
+    await onDataChanged();
   };
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-[#F8FAFC] text-[#111827]">
       {/* ==================== SINGLE-ROW HORIZONTAL TOP NAVBAR (MATCHING HOMEPAGE) ==================== */}
       <header className="sticky top-0 z-40 border-b border-gray-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10">
           <nav
             className="flex h-16 flex-nowrap items-center justify-between gap-2 whitespace-nowrap xl:gap-4"
             aria-label="Điều hướng Quản trị LotusShop"
@@ -226,20 +223,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
             </div>
 
-            {/* Right: Compact Refresh Icon + Admin Account Dropdown + Mobile Menu Toggle */}
+            {/* Right: Admin Account Dropdown + Mobile Menu Toggle */}
             <div className="flex shrink-0 flex-nowrap items-center gap-2 whitespace-nowrap">
-              <button
-                type="button"
-                onClick={() => void handleManualRefresh()}
-                disabled={refreshing}
-                title="Làm mới dữ liệu từ máy chủ"
-                aria-label="Làm mới dữ liệu"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-[#374151] transition hover:border-[#7C3AED] hover:bg-[#F5F3FF] hover:text-[#7C3AED] disabled:opacity-60"
-              >
-                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-              </button>
-
-              {/* Admin Profile Dropdown (Reset Seed Data & Logout grouped cleanly inside) */}
+              {/* Admin Profile Dropdown */}
               <div className="relative shrink-0" ref={profileRef}>
                 <button
                   type="button"
@@ -296,19 +282,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <User className="h-3.5 w-3.5 text-[#7C3AED]" />
                         <span>Hồ sơ Quản trị</span>
                       </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={isResetting}
-                        onClick={() => {
-                          setProfileOpen(false);
-                          onRequestReset();
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#374151] transition hover:bg-[#F5F3FF] hover:text-[#6D28D9] disabled:opacity-50"
-                      >
-                        <RotateCcw className={`h-3.5 w-3.5 ${isResetting ? 'animate-spin' : ''}`} />
-                        <span>Khôi phục Dữ liệu Mẫu</span>
-                      </button>
+                    </div>
+
+                    <div className="my-1.5 border-t border-gray-200 pt-1.5">
+                      <ThemeSwitcher
+                        themeMode={themeMode}
+                        resolvedTheme={resolvedTheme}
+                        onChange={onThemeChange}
+                      />
                     </div>
 
                     <div className="my-1 border-t border-gray-200" />
@@ -383,8 +364,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       </header>
 
-      {/* ==================== FULL-WIDTH CENTERED CONTENT AREA (max-w-7xl) ==================== */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      {/* ==================== FULL-WIDTH CENTERED CONTENT AREA (max-w-[1440px]) ==================== */}
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-10">
         {/* Clean Active Page Heading Strip */}
         {activeTab !== 'profile' && (
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -494,16 +475,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
               users={users}
               giftRequests={giftRequests}
               onNavigateTab={onTabChange}
-              onRequestReset={onRequestReset}
-              isResetting={isResetting}
             />
           )}
         </div>
       </main>
 
-      {/* Subtle Bottom Footer aligned to max-w-7xl */}
-      <footer className="mt-8 border-t border-gray-200 bg-white/70">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11.5px] text-[#6B7280] sm:px-6">
+      {/* Subtle Bottom Footer aligned to max-w-[1440px] */}
+      <footer className="mt-auto border-t border-gray-200 bg-white/80">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-4 text-[12px] text-[#6B7280] sm:px-6 lg:px-10">
           <span>
             <strong className="font-semibold text-[#111827]">lotus</strong> — Khu vực Quản trị Hệ
             sinh thái B2A2C

@@ -31,6 +31,8 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
     'Khắc laser logo đơn vị lên hộp tre & kèm thiệp giấy hạt giống hoa sen'
   );
   const [ambassadorCode, setAmbassadorCode] = useState(selectedAmbassador?.code ?? '');
+  const [ambassadorConfirmed, setAmbassadorConfirmed] = useState(Boolean(selectedAmbassador));
+  const [ambassadorError, setAmbassadorError] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedRequest, setSubmittedRequest] = useState<GiftSetRequest | null>(null);
@@ -38,8 +40,40 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
   useEffect(() => {
     if (selectedAmbassador) {
       setAmbassadorCode(selectedAmbassador.code);
+      setAmbassadorConfirmed(true);
+      setAmbassadorError(null);
     }
   }, [selectedAmbassador]);
+
+  const matchedGiftAmbassador = ambassadorCode.trim()
+    ? ambassadors.find(
+        (a) => a.active && a.code.toUpperCase() === ambassadorCode.trim().toUpperCase()
+      ) ?? null
+    : null;
+
+  const handleConfirmGiftAmbassador = () => {
+    const code = ambassadorCode.trim().toUpperCase();
+    if (!code) {
+      setAmbassadorConfirmed(false);
+      setAmbassadorError(null);
+      return;
+    }
+    const found = ambassadors.find((a) => a.active && a.code.toUpperCase() === code) ?? null;
+    if (!found) {
+      setAmbassadorConfirmed(false);
+      setAmbassadorError('Mã Đại sứ không tồn tại hoặc đã tạm ngưng.');
+      notify('warning', 'Mã Đại sứ không hợp lệ', `Không tìm thấy mã "${code}" trong hệ thống.`);
+      return;
+    }
+    setAmbassadorCode(found.code);
+    setAmbassadorConfirmed(true);
+    setAmbassadorError(null);
+    notify(
+      'success',
+      `Đã xác nhận mã ${found.code}`,
+      `Ưu đãi đối tác -${found.partnerDiscountRate}% & ghi nhận kết nối từ ${found.name}.`
+    );
+  };
 
   const parsedQty = Number(quantity) || 0;
   const parsedBudget = Number(budgetPerSet) || 0;
@@ -83,7 +117,7 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
         quantity: Number(quantity),
         budgetPerSet: Number(budgetPerSet),
         customEngraving: customEngraving.trim(),
-        ambassadorCode: ambassadorCode.trim() || null,
+        ambassadorCode: matchedGiftAmbassador?.code ?? null,
         notes: notes.trim(),
       });
       setSubmittedRequest(created);
@@ -262,21 +296,56 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#3a3745]">
+                <label
+                  htmlFor="gift-ambassador-input"
+                  className="mb-1.5 block text-xs font-medium text-[#3a3745]"
+                >
                   Mã Đại sứ giới thiệu (B2A2C)
                 </label>
-                <select
-                  value={ambassadorCode}
-                  onChange={(e) => setAmbassadorCode(e.target.value)}
-                  className="w-full rounded-[14px] border border-[#e2e1e8] bg-white px-3.5 py-2.5 text-sm text-[#14121a] outline-none transition focus:border-[#5e27f7]"
-                >
-                  <option value="">-- Không qua Đại sứ --</option>
-                  {ambassadors.map((amb) => (
-                    <option key={amb.code} value={amb.code}>
-                      {amb.code} – {amb.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <input
+                    id="gift-ambassador-input"
+                    type="text"
+                    value={ambassadorCode}
+                    onChange={(e) => {
+                      setAmbassadorCode(e.target.value.toUpperCase());
+                      setAmbassadorConfirmed(false);
+                      setAmbassadorError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleConfirmGiftAmbassador();
+                      }
+                    }}
+                    placeholder="Nhập mã Đại sứ rồi nhấn Enter..."
+                    autoComplete="off"
+                    className="w-full rounded-[14px] border border-[#e2e1e8] bg-white py-2.5 pl-3.5 pr-24 font-mono text-xs font-semibold uppercase text-[#14121a] outline-none transition placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-[#9e9ca8] focus:border-[#5e27f7]"
+                  />
+                  {matchedGiftAmbassador ? (
+                    <span
+                      className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
+                        ambassadorConfirmed ? 'bg-[#16A34A]' : 'bg-[#ff559d]'
+                      }`}
+                    >
+                      -{matchedGiftAmbassador.partnerDiscountRate}%
+                    </span>
+                  ) : (
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md bg-[#f7f7f9] px-2 py-0.5 text-[10px] font-medium text-[#9e9ca8]">
+                      Enter ↵
+                    </span>
+                  )}
+                </div>
+                {ambassadorError && (
+                  <p className="mt-1 text-[11px] font-medium text-[#EF4444]">{ambassadorError}</p>
+                )}
+                {matchedGiftAmbassador && !ambassadorError && (
+                  <p className="mt-1 text-[11px] font-medium text-[#16A34A]">
+                    {ambassadorConfirmed
+                      ? `Đã xác nhận: ${matchedGiftAmbassador.name} (Ưu đãi -${matchedGiftAmbassador.partnerDiscountRate}%)`
+                      : `${matchedGiftAmbassador.name} (-${matchedGiftAmbassador.partnerDiscountRate}%) — Nhấn Enter để xác nhận`}
+                  </p>
+                )}
               </div>
             </div>
 

@@ -8,7 +8,6 @@ import {
   Flame,
   Pause,
   Play,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Store,
@@ -77,7 +76,6 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
   notify,
 }) => {
   const [analytics, setAnalytics] = useState<B2AAnalytics | null>(null);
-  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
 
   const [deckSlide, setDeckSlide] = useState<0 | 1 | 2>(0);
   const [autoPlayDeck, setAutoPlayDeck] = useState(true);
@@ -96,7 +94,6 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
   const [simGiftBudget, setSimGiftBudget] = useState<number>(350000);
 
   const loadAnalytics = useCallback(async () => {
-    setLoadingAnalytics(true);
     try {
       const data = await api.getB2AAnalytics();
       setAnalytics(data);
@@ -106,8 +103,6 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
         'Không thể tải dữ liệu phân tích B2A',
         err instanceof Error ? err.message : 'Vui lòng thử làm mới lại.'
       );
-    } finally {
-      setLoadingAnalytics(false);
     }
   }, [notify]);
 
@@ -313,15 +308,6 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
               >
                 <Award className="h-4 w-4 text-[#ffce2b]" />
                 Mở Portal Đại sứ
-              </button>
-              <button
-                type="button"
-                onClick={() => void loadAnalytics()}
-                disabled={loadingAnalytics}
-                className="inline-flex items-center gap-1.5 rounded-full bg-black/25 px-4 py-2.5 text-xs font-bold text-white/90 hover:bg-black/40 transition"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingAnalytics ? 'animate-spin' : ''}`} />
-                Làm mới DB
               </button>
             </div>
           </div>

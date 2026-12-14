@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  --stage-bg: #dfe0e5;
+  --stage-bg: #ffffff;
   --card-bg: #ffffff;
   --panel-bg: #f7f7f9;
   --panel-inner: #ffffff;
@@ -49,55 +49,52 @@
   }
 }
 
-/* ==================== STAGE CANVAS & STICKY NAVBAR ==================== */
+/* ==================== FULL-SCREEN STAGE & STICKY NAVBAR ==================== */
 .lotus-outer-shell {
   min-height: 100vh;
-  padding: clamp(10px, 2.2vw, 30px);
+  width: 100%;
+  padding: 0;
+  background: var(--card-bg);
 }
 
 .stage-card {
   width: 100%;
-  max-width: 1260px;
-  min-height: calc(100vh - 60px);
-  margin: 0 auto;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
   background: var(--card-bg);
-  border-radius: var(--radius-stage);
-  box-shadow: 0 24px 70px rgba(17, 14, 32, 0.07);
+  border-radius: 0;
+  box-shadow: none;
   position: relative;
-  overflow: clip;
-  padding-bottom: clamp(28px, 4vw, 48px);
-  animation: stageRise 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-@keyframes stageRise {
-  from {
-    opacity: 0;
-    transform: translateY(18px) scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
 }
 
 .topbar-wrap {
   position: sticky;
   top: 0;
   z-index: 45;
-  padding: clamp(11px, 1.4vw, 17px) clamp(16px, 2.8vw, 38px);
-  transition: background 0.35s ease, backdrop-filter 0.35s ease, border-color 0.35s ease;
-  border-bottom: 1px solid transparent;
+  width: 100%;
+  padding: 12px clamp(16px, 3vw, 48px);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(236, 235, 240, 0.75);
+  transition: background 0.3s ease, backdrop-filter 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .topbar-wrap.scrolled-light {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(14px);
-  border-bottom-color: rgba(236, 235, 240, 0.8);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(16px);
+  border-bottom-color: rgba(236, 235, 240, 0.95);
+  box-shadow: 0 4px 20px rgba(17, 14, 32, 0.04);
 }
 
 .topbar-wrap.on-purple {
-  background: transparent;
-  border-bottom-color: transparent;
+  background: rgba(61, 18, 198, 0.28);
+  backdrop-filter: blur(14px);
+  border-bottom-color: rgba(255, 255, 255, 0.14);
 }
 
 .brand-logo {
@@ -161,26 +158,26 @@
 }
 
 .nav-pill-btn {
-  font-size: 12.5px;
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink);
   background: transparent;
   border: 0;
-  padding: 7px 11px;
-  border-radius: 9px;
+  padding: 7.5px 13px;
+  border-radius: 10px;
   transition: background 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 @media (min-width: 1360px) {
   .nav-pill-btn {
-    font-size: 13px;
-    padding: 7.5px 13px;
+    font-size: 13.5px;
+    padding: 8px 15px;
   }
 }
 
@@ -220,12 +217,13 @@
   color: #ffffff;
   text-decoration: none;
   font-size: 14px;
-  font-weight: 400;
-  padding: 13px 24px;
+  font-weight: 500;
+  min-height: 44px;
+  padding: 11px 22px;
   border-radius: 13px;
   border: 1px solid var(--violet);
-  box-shadow: 0 12px 28px rgba(94, 39, 247, 0.25);
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease, background 0.2s;
+  box-shadow: 0 10px 24px rgba(94, 39, 247, 0.24);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, background 0.2s;
   cursor: pointer;
 }
 
@@ -250,11 +248,12 @@
   color: var(--btn-dark-ink);
   text-decoration: none;
   font-size: 13.5px;
-  font-weight: 400;
-  padding: 12px 20px;
+  font-weight: 500;
+  min-height: 42px;
+  padding: 10px 20px;
   border-radius: 13px;
   border: 1px solid var(--btn-dark);
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.25s ease, color 0.25s ease;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.22s ease, color 0.22s ease;
   cursor: pointer;
 }
 
@@ -282,11 +281,12 @@
   color: var(--ink);
   text-decoration: none;
   font-size: 14px;
-  font-weight: 400;
-  padding: 13px 24px;
+  font-weight: 500;
+  min-height: 44px;
+  padding: 11px 22px;
   border-radius: 13px;
   border: 1px solid #e2e1e8;
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s, background 0.2s;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s, background 0.2s;
   cursor: pointer;
 }
 
@@ -626,4 +626,259 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* ==================== LOTUS SHOP DARK MODE (CARBON GRAPHITE THEME) ==================== */
+html.dark {
+  --stage-bg: #111111;
+  --card-bg: #111111;
+  --panel-bg: #181818;
+  --panel-inner: #1e1e1e;
+  --ink: #fafafa;
+  --ink-soft: #d4d4d8;
+  --mute: #8e8e93;
+  --line-border: #262626;
+  --nav-pill: #1b1b1b;
+  --btn-dark: #ffffff;
+  --btn-dark-ink: #111111;
+}
+
+html.dark body {
+  background: #111111;
+  color: #fafafa;
+}
+
+html.dark .lotus-outer-shell,
+html.dark .stage-card {
+  background: #111111;
+  color: #fafafa;
+}
+
+/* Sticky Topbar & Navigation Pills */
+html.dark .topbar-wrap {
+  background: rgba(17, 17, 17, 0.92);
+  border-bottom-color: #242424;
+}
+
+html.dark .topbar-wrap.scrolled-light {
+  background: rgba(17, 17, 17, 0.96);
+  border-bottom-color: #262626;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+html.dark .brand-logo {
+  color: #ffffff;
+}
+
+html.dark .nav-pill-bar {
+  background: #1b1b1b;
+  border: 1px solid #282828;
+}
+
+html.dark .nav-pill-btn {
+  color: #a1a1aa;
+}
+
+html.dark .nav-pill-btn:hover {
+  background: #242424;
+  color: #ffffff;
+}
+
+html.dark .nav-pill-btn.active {
+  background: #2c2c2c;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Signature Buttons in Carbon Dark Mode */
+html.dark .btn-outline-pill {
+  background: #1b1b1b;
+  color: #fafafa;
+  border-color: #2e2e2e;
+}
+
+html.dark .btn-outline-pill:hover:not(:disabled) {
+  background: #262626;
+  border-color: #3f3f46;
+}
+
+html.dark .btn-dark-pill {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #111111;
+}
+
+html.dark .btn-dark-pill:hover:not(:disabled) {
+  background: #e4e4e7;
+  border-color: #e4e4e7;
+  color: #111111;
+}
+
+/* Layered Neutral Carbon-Black Surfaces (Canvas #111111 -> Card #181818 -> Nested #202020) */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
+  background-color: #181818 !important;
+}
+
+html.dark .bg-\[\#F8FAFC\] {
+  background-color: #111111 !important;
+}
+
+html.dark .bg-\[\#f7f7f9\],
+html.dark .bg-\[\#FAFAFC\],
+html.dark .bg-\[\#FAFAFC\]\/70,
+html.dark .bg-\[\#F9FAFB\],
+html.dark .bg-\[\#F5F5F7\],
+html.dark .bg-\[\#F5F5F8\],
+html.dark .bg-\[\#F3F4F6\] {
+  background-color: #1e1e1e !important;
+}
+
+/* Snappy KPI Cards & Accent Panels — Crisp Charcoal Cards with Subtle Color Accents */
+html.dark .bg-\[\#EFF5FF\] {
+  background-color: #1b1e24 !important;
+}
+
+html.dark .bg-\[\#F5EEFF\],
+html.dark .bg-\[\#F3ECFF\],
+html.dark .bg-\[\#F5F3FF\],
+html.dark .bg-\[\#f3eeff\],
+html.dark .bg-\[\#EDE9FE\] {
+  background-color: #1f1d24 !important;
+}
+
+html.dark .bg-\[\#ECFDF5\] {
+  background-color: #19211e !important;
+}
+
+html.dark .bg-\[\#ffeef5\],
+html.dark .bg-\[\#ffeef5\]\/65,
+html.dark .bg-\[\#ffeef5\]\/70,
+html.dark .bg-\[\#FFF1F7\],
+html.dark .bg-\[\#FFE4EF\],
+html.dark .bg-\[\#fff3f8\] {
+  background-color: #221b1f !important;
+}
+
+html.dark .bg-\[\#DBEAFE\] {
+  background-color: #252c38 !important;
+  color: #93c5fd !important;
+}
+
+html.dark .bg-\[\#E9D5FF\] {
+  background-color: #2b2436 !important;
+  color: #d8b4fe !important;
+}
+
+html.dark .bg-\[\#D1FAE5\] {
+  background-color: #1d2e28 !important;
+  color: #6ee7b7 !important;
+}
+
+/* Hover States on Dark Cards, Rows & Menu Items */
+html.dark .hover\:bg-\[\#F9FAFB\]:hover,
+html.dark .hover\:bg-\[\#F5F3FF\]:hover,
+html.dark .hover\:bg-\[\#F3F4F6\]:hover,
+html.dark .hover\:bg-\[\#f7f7f9\]:hover,
+html.dark .hover\:bg-white:hover,
+html.dark tbody tr:hover {
+  background-color: #242424 !important;
+}
+
+/* Crisp Neutral Hairline Borders & Rings */
+html.dark .border-\[\#ecebf0\],
+html.dark .border-\[\#ECEBF0\],
+html.dark .border-\[\#e2e1e8\],
+html.dark .border-\[\#F2F1F6\],
+html.dark .border-\[\#D8D6E2\],
+html.dark .border-gray-200,
+html.dark .border-gray-100 {
+  border-color: #272727 !important;
+}
+
+html.dark .ring-\[\#ecebf0\],
+html.dark .ring-\[\#ECEBF0\],
+html.dark .ring-\[\#e2e1e8\] {
+  --tw-ring-color: #272727 !important;
+}
+
+html.dark .border-\[\#fbc7de\],
+html.dark .ring-\[\#fbc7de\] {
+  border-color: #3a2730 !important;
+  --tw-ring-color: #3a2730 !important;
+}
+
+/* High-Contrast Neutral Typography */
+html.dark .text-\[\#14121a\],
+html.dark .text-\[\#111827\],
+html.dark .text-\[\#1F2937\] {
+  color: #fafafa !important;
+}
+
+html.dark .text-\[\#374151\],
+html.dark .text-\[\#3a3745\] {
+  color: #d4d4d8 !important;
+}
+
+html.dark .text-\[\#6f6d78\],
+html.dark .text-\[\#6B7280\] {
+  color: #8e8e93 !important;
+}
+
+html.dark .text-\[\#5B21B6\],
+html.dark .text-\[\#6D28D9\] {
+  color: #e4e4e7 !important;
+}
+
+/* Preserve Dark Ink on Bright Yellow / Pastel Brand Accents */
+html.dark .bg-\[\#ffce2b\],
+html.dark .bg-\[\#FACC15\],
+html.dark .bg-\[\#FDE047\],
+html.dark .bg-\[\#ffce2b\] *,
+html.dark .bg-\[\#FACC15\] *,
+html.dark .bg-\[\#FDE047\] * {
+  color: #111111 !important;
+}
+
+/* Dark Pill Filter Tabs (e.g. Active Pill in Snappy Board & Cart Button) */
+html.dark .bg-\[\#14121a\],
+html.dark .bg-\[\#0d0b14\],
+html.dark .bg-\[\#111827\] {
+  background-color: #2a2a2a !important;
+  color: #ffffff !important;
+  border-color: #383838 !important;
+}
+
+/* Inputs, Textareas & Selects */
+html.dark input:not([type='checkbox']):not([type='radio']),
+html.dark textarea,
+html.dark select {
+  background-color: #141414 !important;
+  color: #fafafa !important;
+  border-color: #2c2c2c !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #71717a !important;
+}
+
+/* Subtle Night Dimming for Leaflet Map Tiles */
+html.dark .leaflet-tile-pane {
+  filter: brightness(0.82) contrast(1.06) saturate(0.88);
+}
+
+html.dark .leaflet-container {
+  background: #141414;
+}
+
+/* Neutral Carbon Toast Notifications in Dark Mode */
+html.dark .lotus-toast-card {
+  background: #1b1b1b !important;
+  border-color: #2e2e2e !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55) !important;
 }

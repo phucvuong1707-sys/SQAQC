@@ -6,7 +6,6 @@ import {
   ClipboardList,
   Gift,
   Package,
-  RotateCcw,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -50,8 +49,6 @@ interface AdminProfileViewProps {
   users: AdminUser[];
   giftRequests: GiftSetRequest[];
   onNavigateTab: (tab: AdminTab) => void;
-  onRequestReset: () => void;
-  isResetting: boolean;
 }
 
 type AdminBoardTab = 'RECENT_ORDERS' | 'LOW_STOCK' | 'GIFT_REQUESTS' | 'AMBASSADORS';
@@ -79,8 +76,6 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
   users,
   giftRequests,
   onNavigateTab,
-  onRequestReset,
-  isResetting,
 }) => {
   const [boardTab, setBoardTab] = useState<AdminBoardTab>('RECENT_ORDERS');
 
@@ -244,11 +239,6 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
         initials={getInitials(currentUser.fullName || currentUser.username)}
         avatarGradientClass="from-[#FDE68A] via-[#DDD6FE] to-[#BFDBFE]"
         verifiedColorClass="bg-[#3B82F6]"
-        onEditOrQuickAction={onRequestReset}
-        quickActionTitle="Khôi phục Dữ liệu Mẫu LotusShop"
-        quickActionIcon={
-          <RotateCcw className={`h-4 w-4 ${isResetting ? 'animate-spin' : ''}`} />
-        }
         inlineStats={[
           { value: users.length, label: 'Tài khoản' },
           { value: ambassadors.length, label: 'Đại sứ B2A' },
@@ -327,17 +317,6 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
               { id: 'GIFT_REQUESTS', label: 'Dự án Set Quà', count: giftRequests.length },
               { id: 'AMBASSADORS', label: 'Đại sứ B2A', count: ambassadors.length },
             ]}
-            rightAction={
-              <button
-                type="button"
-                disabled={isResetting}
-                onClick={onRequestReset}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEBF0] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] transition hover:border-[#7C3AED] hover:text-[#6D28D9] disabled:opacity-50"
-              >
-                <RotateCcw className={`h-3.5 w-3.5 ${isResetting ? 'animate-spin' : ''}`} />
-                <span>Reset dữ liệu mẫu</span>
-              </button>
-            }
           />
 
           {boardTab === 'RECENT_ORDERS' && (

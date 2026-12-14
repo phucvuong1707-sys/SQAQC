@@ -14,7 +14,6 @@ import {
   Orbit,
   Package,
   PackageSearch,
-  RotateCcw,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -29,8 +28,10 @@ import {
   AuthUser,
   CustomerTab,
 } from '../types';
+import { ThemeMode } from '../hooks/useTheme';
 import { ROLE_DISPLAY_META } from '../utils/rbacRouter';
 import { LotusLogo } from './LotusLogo';
+import { CompactThemeButton, ThemeSwitcher } from './ThemeSwitcher';
 
 interface NavbarProps {
   currentUser: AuthUser | null;
@@ -45,10 +46,11 @@ interface NavbarProps {
   onLogout: () => void;
   cartCount: number;
   onOpenCart: () => void;
-  onRequestReset: () => void;
-  isResetting: boolean;
   selectedAmbassador?: Ambassador | null;
   onCopyReferralCode?: (code: string) => void;
+  themeMode: ThemeMode;
+  resolvedTheme: 'light' | 'dark';
+  onThemeChange: (mode: ThemeMode) => void;
 }
 
 const CUSTOMER_NAV_ITEMS: {
@@ -102,10 +104,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   cartCount,
   onOpenCart,
-  onRequestReset,
-  isResetting,
   selectedAmbassador,
   onCopyReferralCode,
+  themeMode,
+  resolvedTheme,
+  onThemeChange,
 }) => {
   const userRole = currentUser?.role ?? null;
   const isGuestOrCustomer = userRole === null || userRole === 'CUSTOMER';
@@ -188,7 +191,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className={`topbar-wrap ${themeClass}`}>
       {/* STRICT SINGLE-ROW HORIZONTAL BAR (Centered Pill Bar via 3-Column Grid on lg+) */}
       <nav
-        className="flex flex-nowrap items-center justify-between gap-2 whitespace-nowrap lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-3"
+        className="mx-auto flex w-full max-w-[1440px] flex-nowrap items-center justify-between gap-3 whitespace-nowrap lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4"
         aria-label="Điều hướng chính LotusShop"
       >
         {/* Left: Unified Brand Logo (lotus) */}
@@ -303,7 +306,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => setProfileOpen((prev) => !prev)}
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
-                className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white py-1 pl-1.5 pr-2.5 text-left text-xs font-medium text-[#111827] shadow-sm transition hover:border-[#7C3AED]/50"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-gray-200 bg-white pl-1.5 pr-3 text-left text-[13px] font-medium text-[#111827] shadow-sm transition hover:border-[#7C3AED]/50"
               >
                 <span
                   className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${avatarBadgeClass}`}
@@ -486,25 +489,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                           <LayoutDashboard className="h-3.5 w-3.5 text-[#7C3AED]" />
                           <span>Vào khu vực Quản trị</span>
                         </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={isResetting}
-                          onClick={() => {
-                            setProfileOpen(false);
-                            onRequestReset();
-                          }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#374151] transition hover:bg-[#F5F3FF] hover:text-[#6D28D9] disabled:opacity-50"
-                        >
-                          <RotateCcw
-                            className={`h-3.5 w-3.5 text-[#6B7280] ${
-                              isResetting ? 'animate-spin' : ''
-                            }`}
-                          />
-                          <span>Khôi phục Dữ liệu Mẫu</span>
-                        </button>
                       </>
                     )}
+                  </div>
+
+                  <div className="my-1.5 border-t border-gray-200 pt-1.5">
+                    <ThemeSwitcher
+                      themeMode={themeMode}
+                      resolvedTheme={resolvedTheme}
+                      onChange={onThemeChange}
+                    />
                   </div>
 
                   <div className="my-1 border-t border-gray-200" />
@@ -525,14 +519,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="nav-login-text inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-[#111827] transition hover:border-[#7C3AED] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>Đăng nhập</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <CompactThemeButton
+                themeMode={themeMode}
+                resolvedTheme={resolvedTheme}
+                onChange={onThemeChange}
+              />
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="nav-login-text inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 text-[13px] font-medium text-[#111827] transition hover:border-[#7C3AED] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>Đăng nhập</span>
+              </button>
+            </div>
           )}
 
           {isGuestOrCustomer && (
@@ -540,7 +541,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenCart}
               aria-label="Mở giỏ hàng"
-              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#111827] px-3.5 py-2 text-[12.5px] font-medium text-white shadow-sm transition hover:bg-[#6D28D9]"
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[#111827] px-4 text-[13px] font-medium text-white shadow-sm transition hover:bg-[#6D28D9]"
             >
               <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">Giỏ hàng</span>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, RefreshCw, ServerCrash } from 'lucide-react';
 import { api, getStoredToken, getStoredUser, setStoredToken, setStoredUser } from './api/client';
-import { ConfirmModal } from './components/ConfirmModal';
 import { Navbar } from './components/Navbar';
 import { ToastContainer } from './components/ToastContainer';
 import { AdminView } from './components/admin/AdminView';
@@ -11,6 +10,7 @@ import { RoleGuard } from './components/auth/RoleGuard';
 import { CartDrawer } from './components/customer/CartDrawer';
 import { CustomerView } from './components/customer/CustomerView';
 import { useCart } from './hooks/useCart';
+import { ThemeMode, useTheme } from './hooks/useTheme';
 import {
   AdminAmbassador,
   AdminTab,
@@ -40,6 +40,7 @@ import {
 
 export function App() {
   const [route, setRoute] = useState<ResolvedRoute>(() => parseCurrentLocation());
+  const { themeMode, resolvedTheme, setThemeMode } = useTheme();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() =>
     getStoredToken() ? getStoredUser() : null
   );
@@ -67,18 +68,16 @@ export function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [lookupInitialPhone, setLookupInitialPhone] = useState<string | undefined>(undefined);
 
-  const [resetModalOpen, setResetModalOpen] = useState(false);
-  const [resetting, setResetting] = useState(false);
-
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const notify = useCallback(
     (type: ToastMessage['type'], title: string, description?: string) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev, { id, type, title, description }]);
+      setToasts((prev) => [...prev.slice(-3), { id, type, title, description }]);
+      // Safety fallback cleanup after ToastItem's 3s visible + 360ms fade-out cycle
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4500);
+      }, 4200);
     },
     []
   );
@@ -86,6 +85,20 @@ export function App() {
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const handleThemeChange = useCallback(
+    (nextMode: ThemeMode) => {
+      setThemeMode(nextMode);
+      const label =
+        nextMode === 'dark'
+          ? 'Chế độ Ban đêm (Dark mode)'
+          : nextMode === 'light'
+            ? 'Chế độ Ban ngày (Light mode)'
+            : 'Chế độ Tự động theo thiết bị (System)';
+      notify('info', 'Đã cập nhật Ánh sáng', label);
+    },
+    [notify, setThemeMode]
+  );
 
   const navigateTo = useCallback(
     (path: string, options?: { replace?: boolean; scrollTop?: boolean }) => {
@@ -291,27 +304,6 @@ export function App() {
     }
   };
 
-  const handleConfirmResetSeed = async () => {
-    setResetting(true);
-    try {
-      const res = await api.resetSeedData();
-      cart.clearCart();
-      setSearch('');
-      setCategory('Tất cả');
-      setSort('default');
-      setSelectedAmbassador(null);
-      setLookupInitialPhone(undefined);
-      await loadAllData();
-      setResetModalOpen(false);
-      notify('success', 'Reset dữ liệu mẫu thành công', res.message);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể khôi phục dữ liệu mẫu';
-      notify('error', 'Reset thất bại', msg);
-    } finally {
-      setResetting(false);
-    }
-  };
-
   const handleGoToLookupWithPhone = (phone: string) => {
     setLookupInitialPhone(phone);
     navigateTo(buildCustomerPath('lookup'));
@@ -364,8 +356,6 @@ export function App() {
           onTabChange={handleAdminTabChange}
           currentUser={currentUser}
           onLogout={handleLogout}
-          onRequestReset={() => setResetModalOpen(true)}
-          isResetting={resetting}
           backendError={backendError}
           summary={summary}
           products={products}
@@ -376,18 +366,9 @@ export function App() {
           loading={loading}
           onDataChanged={() => loadAllData()}
           notify={notify}
-        />
-
-        <ConfirmModal
-          open={resetModalOpen}
-          title="Khôi phục Dữ liệu Mẫu LotusShop?"
-          description="Thao tác dành riêng cho Admin: khôi phục 8 sản phẩm Sen, 2 voucher, 3 Đại sứ, 4 đơn hàng, 2 dự án Set Quà và 6 tài khoản mẫu ban đầu."
-          confirmText="Reset Dữ liệu Mẫu"
-          cancelText="Hủy bỏ"
-          variant="primary"
-          isLoading={resetting}
-          onConfirm={handleConfirmResetSeed}
-          onCancel={() => setResetModalOpen(false)}
+          themeMode={themeMode}
+          resolvedTheme={resolvedTheme}
+          onThemeChange={handleThemeChange}
         />
 
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
@@ -412,13 +393,14 @@ export function App() {
           onLogout={handleLogout}
           cartCount={cart.totalQuantity}
           onOpenCart={() => setCartOpen(true)}
-          onRequestReset={() => setResetModalOpen(true)}
-          isResetting={resetting}
           selectedAmbassador={selectedAmbassador}
           onCopyReferralCode={handleCopyReferralCode}
+          themeMode={themeMode}
+          resolvedTheme={resolvedTheme}
+          onThemeChange={handleThemeChange}
         />
 
-        <main className="px-[clamp(16px,3.2vw,44px)] pt-2">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-12 pt-5 sm:px-6 lg:px-10">
           {backendError && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[#fbc7de] bg-[#ffeef5] p-4 text-[#14121a]">
               <div className="flex items-start gap-3">
@@ -564,8 +546,9 @@ export function App() {
           )}
         </main>
 
-        {/* Role-Aware Minimal Footer */}
-        <footer className="mt-16 border-t border-[#ecebf0] px-[clamp(16px,3.2vw,44px)] pt-8">
+        {/* Role-Aware Minimal Full-Width Footer */}
+        <footer className="mt-auto border-t border-[#ecebf0] bg-[#FAFAFC]/70">
+          <div className="mx-auto w-full max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
           <div className="flex flex-wrap items-center justify-between gap-6">
             {(!currentUser || currentUser.role === 'CUSTOMER') && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-[#111827]">
@@ -713,6 +696,7 @@ export function App() {
             </span>
             <span>Tinh hoa Sen Việt • Sản phẩm thuần thiên nhiên &amp; Quà tặng thiết kế riêng</span>
           </div>
+          </div>
         </footer>
       </div>
 
@@ -728,25 +712,24 @@ export function App() {
           onSelectAmbassador={setSelectedAmbassador}
           subtotal={cart.subtotal}
           onUpdateQty={cart.updateQuantity}
-          onRemoveItem={cart.removeItem}
-          onClearCart={cart.clearCart}
+          onRemoveItem={(productId) => {
+            const removed = cart.items.find((i) => i.productId === productId);
+            cart.removeItem(productId);
+            if (removed) {
+              notify('info', 'Đã xóa khỏi giỏ hàng', removed.name);
+            }
+          }}
+          onClearCart={() => {
+            if (cart.items.length > 0) {
+              cart.clearCart();
+              notify('info', 'Đã làm trống giỏ hàng', 'Tất cả sản phẩm trong giỏ đã được gỡ bỏ.');
+            }
+          }}
           onOrderCreated={() => loadAllData()}
           onGoToLookupWithPhone={handleGoToLookupWithPhone}
           notify={notify}
         />
       )}
-
-      <ConfirmModal
-        open={resetModalOpen}
-        title="Khôi phục Dữ liệu Mẫu LotusShop?"
-        description="Thao tác dành riêng cho Admin: khôi phục 8 sản phẩm Sen, 2 voucher, 3 Đại sứ, 4 đơn hàng, 2 dự án Set Quà và 6 tài khoản mẫu ban đầu."
-        confirmText="Reset Dữ liệu Mẫu"
-        cancelText="Hủy bỏ"
-        variant="primary"
-        isLoading={resetting}
-        onConfirm={handleConfirmResetSeed}
-        onCancel={() => setResetModalOpen(false)}
-      />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

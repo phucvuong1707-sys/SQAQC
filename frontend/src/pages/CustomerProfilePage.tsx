@@ -13,7 +13,6 @@ import {
   MapPin,
   Package,
   PackageSearch,
-  RefreshCw,
   RotateCcw,
   ShoppingBag,
   Sparkles,
@@ -552,17 +551,6 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
               { id: 'CANCELLED', label: 'Đã hủy', count: insights.statusCounts.CANCELLED },
               { id: 'VOUCHERS', label: 'Ví ưu đãi', count: activeVouchers.length },
             ]}
-            rightAction={
-              <button
-                type="button"
-                onClick={() => void loadMyOrders()}
-                disabled={loadingOrders}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEBF0] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] transition hover:border-[#7C3AED] hover:text-[#6D28D9] disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingOrders ? 'animate-spin' : ''}`} />
-                <span>Làm mới</span>
-              </button>
-            }
           />
 
           {/* VOUCHERS & WALLET BOARD TAB */}
