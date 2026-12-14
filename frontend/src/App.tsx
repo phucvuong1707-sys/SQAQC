@@ -512,6 +512,16 @@ export function App() {
                     products={products}
                     vouchers={vouchers}
                     currentUser={currentUser}
+                    onProfileUpdated={async (updated) => {
+                      await loadAllData();
+                      setCurrentUser((prev) =>
+                        prev &&
+                        prev.ambassadorCode &&
+                        prev.ambassadorCode.toLowerCase() === updated.code.toLowerCase()
+                          ? { ...prev, fullName: updated.name, phone: updated.phone }
+                          : prev
+                      );
+                    }}
                     notify={notify}
                   />
                 )}

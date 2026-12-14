@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -288,5 +289,54 @@ class AccessControlSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.commissionRate").value(14))
                 .andExpect(jsonPath("$.partnerDiscountRate").value(6));
+    }
+
+    @Test
+    void tcAc15_ambassadorProfileUpdateEnforcesRbacAntiIdorAndB2aAnalyticsWorks() throws Exception {
+        // 1. Aggregated B2A analytics endpoint returns live DB metrics (no customer PII)
+        mockMvc.perform(get("/api/ambassadors/analytics"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeAmbassadors").value(3))
+                .andExpect(jsonPath("$.totalProducts").value(8))
+                .andExpect(jsonPath("$.ambassadorPerformances.length()").value(3))
+                .andExpect(jsonPath("$.categoryDemands.length()").value(3));
+
+        String profilePayload = objectMapper.writeValueAsString(Map.of(
+                "name", "KOC Thảo Liên – Thiền Trà & Sống Xanh",
+                "segment", "KOC Hương Trị Liệu & Thiền Trà",
+                "phone", "0918889999",
+                "email", "thaolien@lotusshop.vn",
+                "bio", "Cập nhật hồ sơ trực tiếp từ DB cho KOC Thảo Liên.",
+                "avatarUrl", "/images/ambassadors/amb-lotuslife.jpg"
+        ));
+
+        // 2. Unauthenticated -> 401
+        mockMvc.perform(put("/api/ambassadors/AMB-LOTUSLIFE/profile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(profilePayload))
+                .andExpect(status().isUnauthorized());
+
+        // 3. Customer -> 403
+        mockMvc.perform(put("/api/ambassadors/AMB-LOTUSLIFE/profile")
+                        .header(HttpHeaders.AUTHORIZATION, customerAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(profilePayload))
+                .andExpect(status().isForbidden());
+
+        // 4. Horizontal IDOR: thaolien (AMB-LOTUSLIFE) cannot edit AMB-UEHGREEN -> 403
+        mockMvc.perform(put("/api/ambassadors/AMB-UEHGREEN/profile")
+                        .header(HttpHeaders.AUTHORIZATION, ambassadorLotustLifeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(profilePayload))
+                .andExpect(status().isForbidden());
+
+        // 5. Own ambassador profile update -> 200 OK & persisted
+        mockMvc.perform(put("/api/ambassadors/AMB-LOTUSLIFE/profile")
+                        .header(HttpHeaders.AUTHORIZATION, ambassadorLotustLifeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(profilePayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("KOC Thảo Liên – Thiền Trà & Sống Xanh"))
+                .andExpect(jsonPath("$.bio").value("Cập nhật hồ sơ trực tiếp từ DB cho KOC Thảo Liên."));
     }
 }

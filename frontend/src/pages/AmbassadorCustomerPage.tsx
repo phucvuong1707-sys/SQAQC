@@ -1,26 +1,24 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
   Check,
   Copy,
   Gift,
-  HeartHandshake,
-  Quote,
+  Mail,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
-  Users,
+  Tag,
+  User,
+  X,
 } from 'lucide-react';
+import { api } from '../api/client';
 import { ProductDetailModal } from '../components/products/ProductDetailModal';
-import {
-  AMBASSADOR_CUSTOMER_JOURNEY,
-  COMMUNITY_TESTIMONIALS,
-  CommunityTestimonial,
-  resolveAmbassadorAvatar,
-} from '../data/b2aPagesContent';
-import { Ambassador, CartItem, CustomerTab, Product, Voucher } from '../types';
+import { resolveAmbassadorAvatar } from '../data/b2aPagesContent';
+import { Ambassador, B2AAnalytics, CartItem, CustomerTab, Product, Voucher } from '../types';
+import { FALLBACK_PRODUCT_IMAGE, formatVND } from '../utils/format';
 
 interface AmbassadorCustomerPageProps {
   ambassadors: Ambassador[];
@@ -32,52 +30,27 @@ interface AmbassadorCustomerPageProps {
   onAddToCart: (product: Product, quantity?: number) => void;
   onNavigateTab: (tab: CustomerTab) => void;
   onOpenAmbassadorPortal: () => void;
-  notify: (type: 'success' | 'error' | 'info' | 'warning', title: string, message: string) => void;
+  notify: (
+    type: 'success' | 'error' | 'info' | 'warning',
+    title: string,
+    message: string
+  ) => void;
 }
 
 const ACCENT_CARD_HEADERS = [
   {
     gradient: 'linear-gradient(135deg, #5e27f7 0%, #7d52ff 100%)',
     borderActive: 'border-[#5e27f7] ring-4 ring-[#5e27f7]/15',
-    badgeBg: 'bg-[#5e27f7]/10 text-[#5e27f7] border-[#5e27f7]/30',
   },
   {
     gradient: 'linear-gradient(135deg, #fa7921 0%, #ffce2b 100%)',
     borderActive: 'border-[#fa7921] ring-4 ring-[#fa7921]/15',
-    badgeBg: 'bg-[#fa7921]/10 text-[#d95b0a] border-[#fa7921]/30',
   },
   {
     gradient: 'linear-gradient(135deg, #ff559d 0%, #ff6bab 100%)',
     borderActive: 'border-[#ff559d] ring-4 ring-[#ff559d]/15',
-    badgeBg: 'bg-[#ff559d]/10 text-[#d6337c] border-[#ff559d]/30',
   },
 ];
-
-const TESTIMONIAL_ACCENT: Record<
-  CommunityTestimonial['accentTone'],
-  { topBar: string; pill: string; metric: string }
-> = {
-  violet: {
-    topBar: 'bg-gradient-to-r from-[#5e27f7] to-[#6976f0]',
-    pill: 'bg-[#5e27f7]/10 text-[#5e27f7] border-[#5e27f7]/25',
-    metric: 'text-[#5e27f7]',
-  },
-  pink: {
-    topBar: 'bg-gradient-to-r from-[#ff559d] to-[#ff6bab]',
-    pill: 'bg-[#ff559d]/10 text-[#d6337c] border-[#ff559d]/25',
-    metric: 'text-[#d6337c]',
-  },
-  orange: {
-    topBar: 'bg-gradient-to-r from-[#fa7921] to-[#ffce2b]',
-    pill: 'bg-[#fa7921]/10 text-[#d95b0a] border-[#fa7921]/25',
-    metric: 'text-[#d95b0a]',
-  },
-  dark: {
-    topBar: 'bg-gradient-to-r from-[#14121a] to-[#3d12c6]',
-    pill: 'bg-[#14121a]/10 text-[#14121a] border-[#14121a]/25',
-    metric: 'text-[#14121a]',
-  },
-};
 
 export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
   ambassadors,
@@ -91,14 +64,32 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
   onOpenAmbassadorPortal,
   notify,
 }) => {
+  const [analytics, setAnalytics] = useState<B2AAnalytics | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [storyFilter, setStoryFilter] = useState<'all' | 'ambassador' | 'customer' | 'ueh-org'>('all');
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  const [profileModalAmb, setProfileModalAmb] = useState<Ambassador | null>(null);
+
+  useEffect(() => {
+    void api
+      .getB2AAnalytics()
+      .then(setAnalytics)
+      .catch(() => {
+        // Non-blocking fallback when analytics request fails
+      });
+  }, []);
 
   const activeAmb = useMemo(
     () => selectedAmbassador ?? ambassadors[0] ?? null,
     [selectedAmbassador, ambassadors]
   );
+
+  const perfByCode = useMemo(() => {
+    const map = new Map<string, B2AAnalytics['ambassadorPerformances'][number]>();
+    for (const item of analytics?.ambassadorPerformances ?? []) {
+      map.set(item.code.toUpperCase(), item);
+    }
+    return map;
+  }, [analytics]);
 
   const curatedProducts = useMemo(() => {
     if (!activeAmb) return products.slice(0, 4);
@@ -106,41 +97,46 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
     return matched.length > 0 ? matched : products.slice(0, 4);
   }, [activeAmb, products]);
 
-  const filteredTestimonials = useMemo(() => {
-    if (storyFilter === 'all') return COMMUNITY_TESTIMONIALS;
-    return COMMUNITY_TESTIMONIALS.filter((t) => t.filterGroup === storyFilter);
-  }, [storyFilter]);
-
   const handleCopyCode = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
       setCopiedCode(code);
-      notify('success', 'Đã sao chép mã Đại sứ', `Mã đối tác ${code} (-5%) đã được lưu vào bộ nhớ tạm.`);
+      notify(
+        'success',
+        'Đã sao chép mã Đại sứ',
+        `Mã đối tác ${code} đã được lưu vào bộ nhớ tạm.`
+      );
       window.setTimeout(() => setCopiedCode(null), 2200);
     } catch {
-      notify('info', 'Mã ưu đãi đối tác', `Hãy dùng mã ${code} để nhận ưu đãi -5% tại giỏ hàng.`);
+      notify('info', 'Mã ưu đãi đối tác', `Hãy dùng mã ${code} tại giỏ hàng để nhận ưu đãi đối tác.`);
     }
   };
 
+  const activeVouchers = useMemo(() => vouchers.filter((v) => v.active), [vouchers]);
+
   return (
     <div className="space-y-12 pb-6">
-      {/* SECTION 1: HERO & AMBASSADOR SHOWCASE CARDS */}
+      {/* SECTION 1: HERO & AMBASSADOR SHOWCASE CARDS (100% DB DATA) */}
       <section className="space-y-6">
         <div className="rounded-[26px] border-2 border-slate-300 bg-[#f7f7f9] p-6 sm:p-8 shadow-sm">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border-2 border-slate-300 text-xs font-extrabold text-[#14121a] shadow-sm">
                 <span className="w-2 h-2 rounded-full bg-[#5e27f7]" />
-                <span>Mạng lưới Đại sứ &amp; Khách hàng Lotus Shop</span>
+                <span>
+                  Mạng lưới {ambassadors.length} Đại sứ &amp; Khách hàng Lotus Shop (Dữ liệu trực tiếp)
+                </span>
               </div>
               <h1 className="mt-4 font-display text-3xl sm:text-4xl lg:text-[42px] font-bold text-[#14121a] leading-[1.12] tracking-tight">
                 Kết Nối Đúng Góc Đại Sứ,{' '}
-                <span className="text-[#5e27f7]">Nhận Ưu Đãi -5%</span> &amp; Lan Tỏa Quỹ Xanh
+                <span className="text-[#5e27f7]">
+                  Nhận Ưu Đãi -{activeAmb?.partnerDiscountRate ?? 5}%
+                </span>{' '}
+                &amp; Lan Tỏa Quỹ Xanh
               </h1>
               <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
-                Chọn CLB Sinh viên UEH hoặc KOC sống xanh bạn tin tưởng để mở ngay bộ sưu tập Sen
-                tuyển chọn, áp dụng chiết khấu đối tác tự động tại giỏ hàng và đóng góp hoa hồng
-                minh bạch cho cộng đồng.
+                Chọn Đại sứ đang hoạt động trên hệ thống để xem hồ sơ chi tiết, mở Góc Tuyển Chọn
+                sản phẩm Sen và tự động áp dụng chiết khấu đối tác tại giỏ hàng.
               </p>
             </div>
 
@@ -165,14 +161,13 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
           </div>
         </div>
 
-        {/* 3 Ambassador Cards */}
+        {/* Live DB Ambassador Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {ambassadors.map((amb, idx) => {
             const theme = ACCENT_CARD_HEADERS[idx % ACCENT_CARD_HEADERS.length];
             const isSelected = activeAmb?.code === amb.code;
-            const curatedCount =
-              amb.curatedProductIds?.length ||
-              products.filter((p) => amb.curatedProductIds?.includes(p.id)).length;
+            const curatedCount = amb.curatedProductIds?.length ?? 0;
+            const livePerf = perfByCode.get(amb.code.toUpperCase());
 
             return (
               <div
@@ -181,42 +176,42 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
                   isSelected ? theme.borderActive : 'border-slate-300 hover:border-slate-400'
                 }`}
               >
-                {/* Top Outcrowd Header Strip */}
                 <div
-                  className="px-5 py-4 text-white flex items-center justify-between"
+                  className="px-5 py-4 text-white flex items-center justify-between gap-2"
                   style={{ background: theme.gradient }}
                 >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-black/20 backdrop-blur-sm px-2.5 py-1 rounded-full">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {amb.segment}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-black/20 backdrop-blur-sm px-2.5 py-1 rounded-full truncate">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{amb.segment}</span>
                   </span>
-                  {isSelected && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#ffce2b] text-[#14121a] text-[11px] font-extrabold">
-                      Đang chọn
+                  {livePerf && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#ffce2b] text-[#14121a] text-[10.5px] font-extrabold shrink-0">
+                      {livePerf.tier.replace('Lotus ', '')}
                     </span>
                   )}
                 </div>
 
-                {/* Card Body */}
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="space-y-4">
                     <div className="flex items-center gap-3.5">
                       <img
                         src={resolveAmbassadorAvatar(amb)}
                         alt={amb.name}
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = FALLBACK_PRODUCT_IMAGE;
+                        }}
                         className="w-16 h-16 rounded-2xl object-cover border-2 border-slate-300 shadow-sm shrink-0 bg-slate-100"
                       />
                       <div className="min-w-0">
                         <h3 className="font-display text-lg font-bold text-[#14121a] leading-snug">
                           {amb.name}
                         </h3>
-                        <p className="text-xs font-semibold text-slate-500 mt-0.5 truncate">
-                          Đối tác chính thức Lotus B2A2C
+                        <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+                          {amb.email}
                         </p>
                       </div>
                     </div>
 
-                    {/* Promo Code Box */}
                     <div className="rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] px-3.5 py-2.5 flex items-center justify-between gap-2">
                       <div>
                         <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
@@ -228,7 +223,7 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleCopyCode(amb.code)}
+                        onClick={() => void handleCopyCode(amb.code)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border-2 border-slate-300 hover:border-[#5e27f7] text-xs font-bold text-[#14121a] transition-colors"
                       >
                         {copiedCode === amb.code ? (
@@ -247,7 +242,6 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
 
                     <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{amb.bio}</p>
 
-                    {/* Metrics Badges */}
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="rounded-xl border border-[#ff559d]/30 bg-[#ff559d]/10 px-3 py-2 text-center">
                         <p className="font-display text-base font-extrabold text-[#d6337c]">
@@ -260,13 +254,26 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
                           {curatedCount} tuyệt phẩm
                         </p>
                         <p className="text-[11px] font-semibold text-slate-700">
-                          Quỹ hoa hồng {amb.commissionRate}%
+                          Hoa hồng {amb.commissionRate}%
                         </p>
                       </div>
                     </div>
+
+                    {livePerf && (
+                      <div className="rounded-xl border border-slate-200 bg-[#f7f7f9] px-3 py-2 flex items-center justify-between text-[11px] text-slate-600">
+                        <span>
+                          Đơn chốt: <strong className="text-[#14121a]">{livePerf.completedOrders}</strong>
+                        </span>
+                        <span>
+                          Set Quà: <strong className="text-[#14121a]">{livePerf.giftRequestCount}</strong>
+                        </span>
+                        <span>
+                          DT: <strong className="text-emerald-700">{formatVND(livePerf.completedRevenue)}</strong>
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Actions */}
                   <div className="space-y-2 pt-2 border-t border-slate-200">
                     <button
                       type="button"
@@ -278,19 +285,31 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
                       }`}
                     >
                       <Store className="w-4 h-4" />
-                      {isSelected ? `Đang mở Góc ${amb.code}` : `Kích hoạt Mã ${amb.code} (-5%)`}
+                      {isSelected
+                        ? `Đang mở Góc ${amb.code}`
+                        : `Kích hoạt Mã ${amb.code} (-${amb.partnerDiscountRate}%)`}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectAmbassador(amb, false);
-                        onNavigateTab('gift-service');
-                      }}
-                      className="w-full py-2 px-4 rounded-xl border-2 border-slate-300 hover:border-[#fa7921] bg-white text-xs font-bold text-[#14121a] inline-flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <Gift className="w-3.5 h-3.5 text-[#fa7921]" />
-                      Đặt Set Quà Sự Kiện qua {amb.code}
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProfileModalAmb(amb)}
+                        className="py-2 px-3 rounded-xl border-2 border-slate-300 hover:border-[#5e27f7] bg-white text-xs font-bold text-[#14121a] inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <User className="w-3.5 h-3.5 text-[#5e27f7]" />
+                        Hồ sơ Đại sứ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectAmbassador(amb, false);
+                          onNavigateTab('gift-service');
+                        }}
+                        className="py-2 px-3 rounded-xl border-2 border-slate-300 hover:border-[#fa7921] bg-white text-xs font-bold text-[#14121a] inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Gift className="w-3.5 h-3.5 text-[#fa7921]" />
+                        Đặt Set Quà
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -346,6 +365,9 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
                     <img
                       src={product.imageUrl}
                       alt={product.name}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = FALLBACK_PRODUCT_IMAGE;
+                      }}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#14121a]/85 text-white text-[10px] font-bold">
@@ -373,10 +395,10 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
                       <div className="flex items-baseline justify-between gap-2">
                         <div>
                           <span className="font-display text-base font-extrabold text-[#5e27f7]">
-                            {discountedPrice.toLocaleString('vi-VN')}đ
+                            {formatVND(discountedPrice)}
                           </span>
                           <span className="ml-1.5 text-[11px] text-slate-400 line-through">
-                            {product.price.toLocaleString('vi-VN')}đ
+                            {formatVND(product.price)}
                           </span>
                         </div>
                         <span className="text-[11px] font-semibold text-slate-500">
@@ -387,11 +409,12 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          disabled={product.stock <= 0}
                           onClick={() => onAddToCart(product, 1)}
-                          className="flex-1 py-2 px-3 rounded-xl bg-[#14121a] hover:bg-[#5e27f7] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                          className="flex-1 py-2 px-3 rounded-xl bg-[#14121a] hover:bg-[#5e27f7] disabled:bg-slate-300 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          Thêm giỏ hàng
+                          {product.stock > 0 ? 'Thêm giỏ hàng' : 'Hết hàng'}
                         </button>
                         <button
                           type="button"
@@ -410,183 +433,197 @@ export const AmbassadorCustomerPage: React.FC<AmbassadorCustomerPageProps> = ({
         </section>
       )}
 
-      {/* SECTION 3: COMMUNITY TESTIMONIALS (FILTERABLE MASONRY) */}
-      <section className="space-y-5">
+      {/* SECTION 3: LIVE POLICY & VOUCHERS SUMMARY FROM DB */}
+      <section className="rounded-[26px] border-2 border-slate-300 bg-[#f7f7f9] p-6 sm:p-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ff559d]/10 border border-[#ff559d]/25 text-xs font-extrabold text-[#d6337c]">
-              <HeartHandshake className="w-3.5 h-3.5" />
-              Tiếng nói từ Cộng đồng B2A2C
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-300 text-xs font-extrabold text-[#14121a]">
+              <Tag className="w-3.5 h-3.5 text-[#5e27f7]" />
+              Chính sách B2A2C &amp; Voucher hiện hành trong DB
             </div>
-            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-[#14121a]">
-              Câu Chuyện Thực Tế Từ Đại Sứ, CLB UEH &amp; Doanh Nghiệp
+            <h2 className="mt-2 font-display text-2xl font-bold text-[#14121a]">
+              Ưu Đãi Minh Bạch Cho Khách Hàng &amp; Đại Sứ
             </h2>
           </div>
-
-          <div className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[#f7f7f9] border-2 border-slate-300">
-            {[
-              { id: 'all', label: 'Tất cả' },
-              { id: 'ambassador', label: 'Đại sứ B2A' },
-              { id: 'ueh-org', label: 'Đoàn / Hội UEH' },
-              { id: 'customer', label: 'Khách hàng & DN' },
-            ].map((tab) => {
-              const active = storyFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStoryFilter(tab.id as typeof storyFilter)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
-                    active
-                      ? 'bg-[#14121a] text-white shadow-sm'
-                      : 'text-slate-600 hover:text-[#14121a] hover:bg-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredTestimonials.map((story) => {
-            const tone = TESTIMONIAL_ACCENT[story.accentTone];
-            const relatedAmb = ambassadors.find((a) => a.code === story.relatedAmbassadorCode);
-            return (
-              <div
-                key={story.id}
-                className="rounded-[24px] border-2 border-slate-300 bg-white overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className={`h-2 w-full ${tone.topBar}`} />
-                  <div className="p-5 space-y-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-extrabold ${tone.pill}`}
-                      >
-                        {story.highlightMetric}
-                      </span>
-                      <Quote className="w-5 h-5 text-slate-300 shrink-0" />
-                    </div>
-                    <p className="text-sm text-slate-700 leading-relaxed">“{story.quote}”</p>
-                  </div>
-                </div>
-
-                <div className="px-5 py-3.5 bg-[#f7f7f9] border-t border-slate-200 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-display text-sm font-bold text-[#14121a] truncate">
-                      {story.author}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate">{story.roleLabel}</p>
-                  </div>
-                  {relatedAmb && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectAmbassador(relatedAmb, false)}
-                      className={`shrink-0 text-xs font-extrabold ${tone.metric} hover:underline inline-flex items-center gap-1`}
-                    >
-                      Góc {relatedAmb.code}
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 4: 3-STEP ONBOARDING JOURNEY */}
-      <section className="rounded-[26px] border-2 border-slate-300 bg-[#f7f7f9] p-6 sm:p-8 space-y-6">
-        <div className="max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-300 text-xs font-extrabold text-[#14121a]">
-            <Users className="w-3.5 h-3.5 text-[#5e27f7]" />
-            Quy trình kết nối 3 chiều B2A2C
-          </div>
-          <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-[#14121a]">
-            Đồng Hành Dễ Dàng Cho Cả Khách Mua Lẫn Đại Sứ Mới
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {AMBASSADOR_CUSTOMER_JOURNEY.map((step, idx) => {
-            const stepColors = ['bg-[#5e27f7]', 'bg-[#ff559d]', 'bg-[#fa7921]'];
-            return (
-              <div
-                key={step.step}
-                className="rounded-2xl border-2 border-slate-300 bg-white p-5 flex flex-col justify-between gap-4 shadow-sm"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-3 py-1 rounded-full bg-[#f7f7f9] border border-slate-300 text-[11px] font-bold text-slate-700">
-                      {step.forWho}
-                    </span>
-                    <span
-                      className={`w-9 h-9 rounded-xl ${
-                        stepColors[idx % stepColors.length]
-                      } text-white font-display text-sm font-extrabold flex items-center justify-center shadow-sm`}
-                    >
-                      {step.step}
-                    </span>
-                  </div>
-                  <h3 className="font-display text-base font-bold text-[#14121a] leading-snug">
-                    {step.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {step.description}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 flex items-center gap-2 text-[11px] font-bold text-emerald-800">
-                  <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
-                  <span>{step.perkTag}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 5: OUTCROWD CTA BANNER */}
-      <section
-        className="rounded-[26px] p-6 sm:p-10 text-white border-2 border-[#14121a]/15 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-6"
-        style={{
-          background:
-            'linear-gradient(125deg, #14121a 0%, #3d12c6 45%, #5e27f7 75%, #ff559d 100%)',
-        }}
-      >
-        <div className="max-w-2xl space-y-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[#ffce2b] text-xs font-extrabold">
-            <Sparkles className="w-3.5 h-3.5" />
-            Sẵn sàng hợp tác cùng Lotus Shop
-          </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold leading-tight">
-            Khởi Tạo Góc Tuyển Chọn Hoặc Đặt Set Quà Mang Dấu Ấn Riêng Ngay Hôm Nay
-          </h2>
-          <p className="text-sm text-white/85">
-            Hỗ trợ CLB Sinh viên UEH, KOC sống xanh và Doanh nghiệp đồng hành lan tỏa giá trị sản
-            phẩm Sen Việt thuần tự nhiên.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => onNavigateTab('gift-service')}
-            className="px-5 py-3 rounded-full bg-[#ffce2b] hover:bg-[#f5c218] text-[#14121a] text-sm font-extrabold shadow-sm transition-colors"
-          >
-            Thiết kế Set Quà ngay
-          </button>
           <button
             type="button"
             onClick={() => onNavigateTab('b2a-impact')}
-            className="px-5 py-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-bold border border-white/30 transition-colors"
+            className="inline-flex items-center gap-2 rounded-full bg-[#14121a] px-4 py-2 text-xs font-bold text-white hover:bg-[#5e27f7] transition"
           >
-            Xem Hiệu quả B2A
+            Xem báo cáo Hiệu quả B2A
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#5e27f7]/10 px-2.5 py-1 text-xs font-extrabold text-[#5e27f7]">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Ưu đãi Đại sứ
+            </span>
+            <h3 className="font-display text-lg font-bold text-[#14121a]">
+              Giảm trực tiếp -{analytics?.partnerDiscountRate ?? activeAmb?.partnerDiscountRate ?? 5}%
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Áp dụng tự động tại giỏ hàng khi mua qua mã của một trong {ambassadors.length} Đại sứ
+              đang hoạt động trên hệ thống.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ff559d]/10 px-2.5 py-1 text-xs font-extrabold text-[#d6337c]">
+              <Award className="h-3.5 w-3.5" />
+              Hoa hồng đối soát DB
+            </span>
+            <h3 className="font-display text-lg font-bold text-[#14121a]">
+              {analytics
+                ? `${analytics.minCommissionRate}% – ${analytics.maxCommissionRate}% bán lẻ • 8% Set Quà`
+                : 'Đối soát tự động theo tỷ lệ từng Đại sứ'}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Hoa hồng bán lẻ tính trên giá trị thực thu của đơn hàng ở trạng thái Hoàn thành và hiển
+              thị minh bạch trong Hồ sơ / Portal Đại sứ.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fa7921]/10 px-2.5 py-1 text-xs font-extrabold text-[#d95b0a]">
+              <Tag className="h-3.5 w-3.5" />
+              Voucher sự kiện ({activeVouchers.length})
+            </span>
+            <div className="space-y-2 pt-1">
+              {activeVouchers.map((v) => (
+                <div
+                  key={v.id}
+                  className="rounded-xl border border-slate-200 bg-[#f7f7f9] px-3 py-2 text-xs"
+                >
+                  <span className="font-mono font-extrabold text-[#5e27f7]">{v.code}</span>
+                  <p className="text-slate-600 mt-0.5">{v.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </section>
+
+      {/* PUBLIC AMBASSADOR PROFILE DETAIL MODAL */}
+      {profileModalAmb && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setProfileModalAmb(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-[28px] border-2 border-slate-300 bg-white overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className="px-6 py-5 text-white flex items-center justify-between gap-4"
+              style={{
+                background: 'linear-gradient(125deg, #14121a 0%, #5e27f7 65%, #ff559d 100%)',
+              }}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <img
+                  src={resolveAmbassadorAvatar(profileModalAmb)}
+                  alt={profileModalAmb.name}
+                  className="h-16 w-16 rounded-2xl object-cover border-2 border-[#ffce2b] shrink-0"
+                />
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold">
+                    {profileModalAmb.segment}
+                  </span>
+                  <h3 className="mt-1 font-display text-xl font-bold truncate">
+                    {profileModalAmb.name}
+                  </h3>
+                  <p className="font-mono text-xs text-[#ffce2b]">{profileModalAmb.code}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProfileModalAmb(null)}
+                className="rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+                aria-label="Đóng hồ sơ Đại sứ"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto">
+              <p className="text-sm text-slate-700 leading-relaxed">{profileModalAmb.bio}</p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-[#f7f7f9] p-3">
+                  <p className="text-[11px] text-slate-500 font-semibold">Email liên hệ</p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-[#14121a] break-all">
+                    <Mail className="h-3.5 w-3.5 text-[#5e27f7] shrink-0" />
+                    {profileModalAmb.email}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-[#f7f7f9] p-3">
+                  <p className="text-[11px] text-slate-500 font-semibold">Ưu đãi khách hàng</p>
+                  <p className="mt-1 font-display text-base font-extrabold text-[#d6337c]">
+                    -{profileModalAmb.partnerDiscountRate}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-[#f7f7f9] p-3">
+                  <p className="text-[11px] text-slate-500 font-semibold">Hoa hồng quỹ xanh</p>
+                  <p className="mt-1 font-display text-base font-extrabold text-[#5e27f7]">
+                    {profileModalAmb.commissionRate}%
+                  </p>
+                </div>
+              </div>
+
+              {(() => {
+                const perf = perfByCode.get(profileModalAmb.code.toUpperCase());
+                if (!perf) return null;
+                return (
+                  <div className="rounded-2xl border-2 border-slate-200 bg-[#f7f7f9] p-4 grid grid-cols-3 gap-3 text-center">
+                    <div>
+                      <p className="font-display text-lg font-extrabold text-[#14121a]">
+                        {perf.completedOrders}
+                      </p>
+                      <p className="text-[11px] text-slate-500">Đơn hoàn thành</p>
+                    </div>
+                    <div>
+                      <p className="font-display text-lg font-extrabold text-emerald-700">
+                        {formatVND(perf.completedRevenue)}
+                      </p>
+                      <p className="text-[11px] text-slate-500">Doanh thu chốt</p>
+                    </div>
+                    <div>
+                      <p className="font-display text-lg font-extrabold text-[#fa7921]">
+                        {perf.giftRequestCount}
+                      </p>
+                      <p className="text-[11px] text-slate-500">Dự án Set Quà</p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCode(profileModalAmb.code)}
+                  className="rounded-full border-2 border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#14121a] hover:border-[#5e27f7]"
+                >
+                  Chép mã {profileModalAmb.code}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = profileModalAmb;
+                    setProfileModalAmb(null);
+                    onSelectAmbassador(target, true);
+                  }}
+                  className="rounded-full bg-[#5e27f7] px-5 py-2 text-xs font-bold text-white hover:bg-[#4918d4]"
+                >
+                  Mở Góc Tuyển Chọn (-{profileModalAmb.partnerDiscountRate}%)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ProductDetailModal
         product={detailProduct}

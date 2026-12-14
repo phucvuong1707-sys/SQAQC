@@ -92,6 +92,88 @@ export interface Ambassador {
     active: boolean;
 }
 
+export interface UpdateAmbassadorProfilePayload {
+    name: string;
+    segment: string;
+    phone: string;
+    email: string;
+    bio: string;
+    avatarUrl?: string;
+    curatedProductIds?: number[];
+}
+
+export interface B2AAnalytics {
+    totalAmbassadors: number;
+    activeAmbassadors: number;
+    totalProducts: number;
+    totalStock: number;
+    totalOrders: number;
+    b2aOrders: number;
+    b2aOrderSharePercent: number;
+    completedB2aRevenue: number;
+    totalEarnedCommission: number;
+    totalPendingCommission: number;
+    totalGiftRequests: number;
+    totalGiftBudget: number;
+    totalGiftCommission: number;
+    minCommissionRate: number;
+    maxCommissionRate: number;
+    partnerDiscountRate: number;
+    statusBreakdown: {
+        completedOrders: number;
+        shippingOrders: number;
+        pendingOrders: number;
+        cancelledOrders: number;
+        completedGifts: number;
+        quotedGifts: number;
+        newGifts: number;
+        cancelledGifts: number;
+    };
+    categoryDemands: {
+        category: string;
+        productCount: number;
+        totalStock: number;
+        unitsSold: number;
+        revenue: number;
+        sharePercent: number;
+    }[];
+    ambassadorPerformances: {
+        code: string;
+        name: string;
+        segment: string;
+        avatarUrl: string;
+        commissionRate: number;
+        partnerDiscountRate: number;
+        curatedProductCount: number;
+        totalOrders: number;
+        completedOrders: number;
+        pendingOrders: number;
+        cancelledOrders: number;
+        completedRevenue: number;
+        earnedCommission: number;
+        pendingCommission: number;
+        giftRequestCount: number;
+        giftCommission: number;
+        tier: string;
+    }[];
+    dailySeries: {
+        dateKey: string;
+        dateLabel: string;
+        revenue: number;
+        b2aRevenue: number;
+        orderCount: number;
+        b2aOrderCount: number;
+    }[];
+    topProducts: {
+        id: number;
+        name: string;
+        category: string;
+        price: number;
+        stock: number;
+        unitsSold: number;
+    }[];
+}
+
 export interface GiftSetRequest {
     id: number;
     requestCode: string;

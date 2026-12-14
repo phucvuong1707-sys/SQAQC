@@ -1,31 +1,23 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
   BarChart3,
   Calculator,
   CheckCircle2,
-  Coins,
   Flame,
-  Gift,
   Pause,
   Play,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Store,
   Tag,
   TrendingUp,
-  Zap,
 } from 'lucide-react';
-import {
-  B2A_DEMAND_SEGMENTS,
-  B2A_IMPACT_METRICS,
-  B2A_PERFORMANCE_PRESETS,
-  B2A_RESPONSE_SERIES,
-  B2A_TRENDING_TAGS,
-  B2AImpactMetricRow,
-} from '../data/b2aPagesContent';
-import { Ambassador, CustomerTab, Product, Voucher } from '../types';
+import { api } from '../api/client';
+import { resolveAmbassadorAvatar } from '../data/b2aPagesContent';
+import { Ambassador, B2AAnalytics, CustomerTab, Product, Voucher } from '../types';
 import { formatVND } from '../utils/format';
 
 interface B2AImpactPageProps {
@@ -44,15 +36,24 @@ interface B2AImpactPageProps {
   ) => void;
 }
 
-const PARTNER_DISCOUNT_CAP = 50000;
 const GIFT_SERVICE_COMMISSION_RATE = 8;
 
-interface SvgPoint {
-  x: number;
-  y: number;
-}
+const CATEGORY_GRADIENTS = [
+  'from-[#5e27f7] to-[#6976f0]',
+  'from-[#ff559d] to-[#ff6bab]',
+  'from-[#fa7921] to-[#ffce2b]',
+  'from-[#14121a] to-[#3a3745]',
+];
 
-function buildSmoothPath(pts: SvgPoint[]): string {
+const TAG_TONES = [
+  'bg-[#5e27f7] text-white border-[#4c19d8]',
+  'bg-[#ff559d] text-white border-[#e23b84]',
+  'bg-[#ffce2b] text-[#14121a] border-[#e6b315]',
+  'bg-[#fa7921] text-white border-[#dc6210]',
+  'bg-[#14121a] text-white border-[#09080c]',
+];
+
+function buildSmoothPath(pts: { x: number; y: number }[]): string {
   if (pts.length === 0) return '';
   let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -62,73 +63,6 @@ function buildSmoothPath(pts: SvgPoint[]): string {
     d += ` C ${mx} ${c.y.toFixed(1)}, ${mx} ${n.y.toFixed(1)}, ${n.x.toFixed(1)} ${n.y.toFixed(1)}`;
   }
   return d;
-}
-
-function renderImpactArtwork(variant: B2AImpactMetricRow['artVariant']) {
-  if (variant === 'lotus-carrier') {
-    return (
-      <svg viewBox="0 0 200 200" fill="none" className="h-full w-full" aria-hidden="true">
-        <rect width="200" height="200" fill="#3c11c4" />
-        <circle cx="160" cy="60" r="24" fill="#8fa2f2" />
-        <path d="M20 160 C78 128, 136 105, 198 96 L200 200 L0 200 Z" fill="#1c086e" />
-        <path d="M55 96 C88 74, 132 54, 165 24 C156 66, 132 95, 98 108 Z" fill="#5b2ef0" />
-        <circle cx="56" cy="96" r="14" fill="#4718d8" />
-        <polygon points="42,96 26,100 42,105" fill="#fa7921" />
-        <g transform="translate(88, 108) rotate(-18)">
-          <rect x="0" y="8" width="54" height="48" rx="10" fill="#fa7921" />
-          <path d="M16 8 C16 -4, 38 -4, 38 8" stroke="#ffce2b" strokeWidth="4" fill="none" />
-          <path
-            d="M27 24 C21 16, 12 20, 13 29 C14 37, 25 43, 27 45 C29 43, 40 37, 41 29 C42 20, 33 16, 27 24Z"
-            fill="#fff6d6"
-          />
-        </g>
-      </svg>
-    );
-  }
-  if (variant === 'growth-tablet') {
-    return (
-      <svg viewBox="0 0 200 200" fill="none" className="h-full w-full" aria-hidden="true">
-        <rect width="200" height="200" fill="#6b78f2" />
-        <g transform="translate(36, 26) rotate(-26 64 74)">
-          <rect x="14" y="16" width="96" height="126" rx="16" fill="#fef9c3" transform="translate(8, 8)" />
-          <rect x="14" y="16" width="96" height="126" rx="16" fill="#3a52d4" />
-          <polygon points="56,46 82,60 56,74" fill="#fa7921" />
-          <rect x="46" y="88" width="22" height="22" rx="4" fill="#ffce2b" />
-        </g>
-        <path
-          d="M18 68 C58 18, 140 120, 178 75"
-          stroke="#5e27f7"
-          strokeWidth="14"
-          strokeLinecap="round"
-          fill="none"
-        />
-        <path
-          d="M24 134 C68 92, 132 182, 184 128"
-          stroke="#ff6bab"
-          strokeWidth="12"
-          strokeLinecap="round"
-          fill="none"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 200 200" fill="none" className="h-full w-full" aria-hidden="true">
-      <rect width="200" height="200" fill="#2d0c9c" />
-      <circle cx="138" cy="116" r="54" fill="#5e6ad8" />
-      <circle cx="38" cy="66" r="28" stroke="#7c5cff" strokeWidth="10" fill="#1b0763" />
-      <polygon points="65,24 125,24 142,74 82,74" fill="#ffedd5" />
-      <circle cx="104" cy="48" r="14" fill="#fa7921" />
-      <rect x="48" y="96" width="54" height="38" rx="10" fill="#ff76b5" />
-      <path
-        d="M66 115 L73 122 L87 108"
-        stroke="#ffffff"
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
@@ -142,1296 +76,995 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
   onOpenAmbassadorPortal,
   notify,
 }) => {
-  const [activeSlide, setActiveSlide] = useState<number>(0);
-  const [autoRotate, setAutoRotate] = useState<boolean>(true);
-  const [responseSeriesId, setResponseSeriesId] = useState<'ambassador' | 'gift-set'>('gift-set');
-  const [activeMonthIdx, setActiveMonthIdx] = useState<number>(6);
+  const [analytics, setAnalytics] = useState<B2AAnalytics | null>(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
 
-  const [perfPresetId, setPerfPresetId] = useState<string>('all');
+  const [deckSlide, setDeckSlide] = useState<0 | 1 | 2>(0);
+  const [autoPlayDeck, setAutoPlayDeck] = useState(true);
+  const [selectedScope, setSelectedScope] = useState<string>('ALL');
+  const [chartView, setChartView] = useState<'ambassadors' | 'daily'>('ambassadors');
   const [chartMetric, setChartMetric] = useState<'revenue' | 'orders'>('revenue');
-  const [activeWeekIdx, setActiveWeekIdx] = useState<number>(7);
+  const [hoveredIdx, setHoveredIdx] = useState<number>(0);
 
-  const [simMode, setSimMode] = useState<'retail' | 'gift-set'>('retail');
-  const [simAmbassadorCode, setSimAmbassadorCode] = useState<string>(
-    selectedAmbassador?.code ?? ambassadors[0]?.code ?? 'AMB-UEHGREEN'
+  // Simulator state backed by live DB ambassadors
+  const [simAmbCode, setSimAmbCode] = useState<string>(
+    selectedAmbassador?.code ?? ambassadors[0]?.code ?? ''
   );
-  const [simDiscountChoice, setSimDiscountChoice] = useState<'PARTNER' | string>('PARTNER');
-  const [simRetailSubtotal, setSimRetailSubtotal] = useState<number>(1250000);
-  const [simGiftQty, setSimGiftQty] = useState<number>(30);
-  const [simGiftBudget, setSimGiftBudget] = useState<number>(650000);
+  const [simOrderValue, setSimOrderValue] = useState<number>(1200000);
+  const [simOrderCount, setSimOrderCount] = useState<number>(15);
+  const [simGiftQty, setSimGiftQty] = useState<number>(20);
+  const [simGiftBudget, setSimGiftBudget] = useState<number>(350000);
 
-  useEffect(() => {
-    if (selectedAmbassador) {
-      setSimAmbassadorCode(selectedAmbassador.code);
-    } else if (ambassadors.length > 0 && !ambassadors.some((a) => a.code === simAmbassadorCode)) {
-      setSimAmbassadorCode(ambassadors[0].code);
-    }
-  }, [ambassadors, selectedAmbassador, simAmbassadorCode]);
-
-  useEffect(() => {
-    if (!autoRotate) return;
-    const timer = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % 3);
-    }, 6000);
-    return () => window.clearInterval(timer);
-  }, [autoRotate]);
-
-  const activeResponseSeries = useMemo(
-    () => B2A_RESPONSE_SERIES.find((s) => s.id === responseSeriesId) ?? B2A_RESPONSE_SERIES[0],
-    [responseSeriesId]
-  );
-
-  const responseGeometry = useMemo(() => {
-    const padL = 38;
-    const padR = 16;
-    const padT = 18;
-    const padB = 26;
-    const w = 340 - padL - padR;
-    const h = 155 - padT - padB;
-    const maxY = activeResponseSeries.yAxisMax;
-    const pts = activeResponseSeries.points.map((pt, idx) => {
-      const x = padL + (idx / Math.max(1, activeResponseSeries.points.length - 1)) * w;
-      const y = padT + h - (pt.value / maxY) * h;
-      return { ...pt, x, y };
-    });
-    const linePath = buildSmoothPath(pts);
-    const areaPath =
-      pts.length > 0
-        ? `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${(padT + h).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + h).toFixed(1)} Z`
-        : '';
-    const yTicks = [0, 0.5, 1].map((ratio) => ({
-      val: Math.round(maxY * ratio),
-      y: padT + h - ratio * h,
-    }));
-    return { pts, linePath, areaPath, yTicks, baseY: padT + h };
-  }, [activeResponseSeries]);
-
-  const activePerfPreset = useMemo(
-    () => B2A_PERFORMANCE_PRESETS.find((p) => p.id === perfPresetId) ?? B2A_PERFORMANCE_PRESETS[0],
-    [perfPresetId]
-  );
-
-  const perfGeometry = useMemo(() => {
-    const padL = 48;
-    const padR = 22;
-    const padT = 22;
-    const padB = 34;
-    const w = 540 - padL - padR;
-    const h = 235 - padT - padB;
-    const maxY =
-      chartMetric === 'revenue'
-        ? activePerfPreset.yAxisMaxRevenue
-        : activePerfPreset.yAxisMaxOrders;
-
-    const pts = activePerfPreset.weeklyData.map((item, idx) => {
-      const val = chartMetric === 'revenue' ? item.revenueMillions : item.ordersCount;
-      const x = padL + (idx / Math.max(1, activePerfPreset.weeklyData.length - 1)) * w;
-      const y = padT + h - (val / maxY) * h;
-      return { ...item, val, x, y };
-    });
-
-    const linePath = buildSmoothPath(pts);
-    const areaPath =
-      pts.length > 0
-        ? `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${(padT + h).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + h).toFixed(1)} Z`
-        : '';
-
-    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-      const num = Math.round(maxY * ratio);
-      return {
-        label: chartMetric === 'revenue' ? `${num}tr` : `${num}`,
-        y: padT + h - ratio * h,
-      };
-    });
-
-    return { pts, linePath, areaPath, yTicks, padL, padR, padT, baseY: padT + h };
-  }, [activePerfPreset, chartMetric]);
-
-  const activeWeekPoint =
-    perfGeometry.pts[activeWeekIdx] ?? perfGeometry.pts[perfGeometry.pts.length - 1];
-  const prevWeekPoint = activeWeekIdx > 0 ? perfGeometry.pts[activeWeekIdx - 1] : null;
-  const weekDeltaPercent =
-    prevWeekPoint && prevWeekPoint.val > 0
-      ? Math.round(((activeWeekPoint.val - prevWeekPoint.val) / prevWeekPoint.val) * 100)
-      : null;
-
-  const commissionRangeLabel = useMemo(() => {
-    if (ambassadors.length === 0) return '10%–15%';
-    const rates = ambassadors.map((a) => a.commissionRate);
-    const minRate = Math.min(...rates);
-    const maxRate = Math.max(...rates);
-    return minRate === maxRate ? `${minRate}%` : `${minRate}%–${maxRate}%`;
-  }, [ambassadors]);
-
-  const simAmbassador = useMemo(
-    () => ambassadors.find((a) => a.code === simAmbassadorCode) ?? ambassadors[0] ?? null,
-    [ambassadors, simAmbassadorCode]
-  );
-
-  const activeVouchers = useMemo(() => vouchers.filter((v) => v.active), [vouchers]);
-
-  const simulationResult = useMemo(() => {
-    const partnerRate = simAmbassador?.partnerDiscountRate ?? 5;
-    const retailCommissionRate = simAmbassador?.commissionRate ?? 12;
-
-    if (simMode === 'gift-set') {
-      const safeQty = Math.max(5, simGiftQty);
-      const safeBudget = Math.max(150000, simGiftBudget);
-      const estimatedTotal = safeQty * safeBudget;
-      const ambassadorCommission = Math.round((estimatedTotal * GIFT_SERVICE_COMMISSION_RATE) / 100);
-      return {
-        grossAmount: estimatedTotal,
-        customerDiscount: 0,
-        discountRuleNote: 'Báo giá trọn gói bao gồm chế tác hộp quà & khắc biểu trưng theo yêu cầu',
-        finalNetTotal: estimatedTotal,
-        ambassadorCommission,
-        commissionRateUsed: GIFT_SERVICE_COMMISSION_RATE,
-        formulaNote: `${GIFT_SERVICE_COMMISSION_RATE}% × ${formatVND(estimatedTotal)} (Dự án Set Quà từ 5 hộp trở lên)`,
-      };
-    }
-
-    let customerDiscount = 0;
-    let discountRuleNote = `Ưu đãi đối tác -${partnerRate}% (tối đa ${formatVND(PARTNER_DISCOUNT_CAP)})`;
-
-    if (simDiscountChoice === 'PARTNER') {
-      customerDiscount = Math.min(
-        simRetailSubtotal,
-        Math.min(PARTNER_DISCOUNT_CAP, Math.round((simRetailSubtotal * partnerRate) / 100))
+  const loadAnalytics = useCallback(async () => {
+    setLoadingAnalytics(true);
+    try {
+      const data = await api.getB2AAnalytics();
+      setAnalytics(data);
+    } catch (err) {
+      notify(
+        'error',
+        'Không thể tải dữ liệu phân tích B2A',
+        err instanceof Error ? err.message : 'Vui lòng thử làm mới lại.'
       );
-    } else {
-      const chosenVoucher = activeVouchers.find((v) => v.code === simDiscountChoice);
-      if (chosenVoucher) {
-        if (simRetailSubtotal < chosenVoucher.minOrderAmount) {
-          customerDiscount = 0;
-          discountRuleNote = `Chưa đủ đơn tối thiểu ${formatVND(chosenVoucher.minOrderAmount)} của mã ${chosenVoucher.code}`;
-        } else if (chosenVoucher.discountType === 'PERCENT') {
-          const raw = Math.round((simRetailSubtotal * chosenVoucher.discountValue) / 100);
-          customerDiscount = Math.min(simRetailSubtotal, Math.min(raw, chosenVoucher.maxDiscount));
-          discountRuleNote = `Voucher ${chosenVoucher.code}: Giảm ${chosenVoucher.discountValue}%, tối đa ${formatVND(chosenVoucher.maxDiscount)}`;
-        } else {
-          customerDiscount = Math.min(simRetailSubtotal, chosenVoucher.discountValue);
-          discountRuleNote = `Voucher ${chosenVoucher.code}: Giảm trực tiếp ${formatVND(chosenVoucher.discountValue)}`;
+    } finally {
+      setLoadingAnalytics(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    void loadAnalytics();
+  }, [loadAnalytics]);
+
+  useEffect(() => {
+    if (!simAmbCode && ambassadors.length > 0) {
+      setSimAmbCode(selectedAmbassador?.code ?? ambassadors[0].code);
+    }
+  }, [ambassadors, selectedAmbassador, simAmbCode]);
+
+  useEffect(() => {
+    if (!autoPlayDeck) return;
+    const timer = window.setInterval(() => {
+      setDeckSlide((prev) => ((prev + 1) % 3) as 0 | 1 | 2);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [autoPlayDeck]);
+
+  const activeSimAmb = useMemo(
+    () => ambassadors.find((a) => a.code === simAmbCode) ?? ambassadors[0] ?? null,
+    [ambassadors, simAmbCode]
+  );
+
+  const maxPartnerCap = useMemo(() => {
+    const percentVoucher = vouchers.find((v) => v.active && v.discountType === 'PERCENT');
+    return percentVoucher?.maxDiscount ?? 50000;
+  }, [vouchers]);
+
+  const simResults = useMemo(() => {
+    const commRate = activeSimAmb?.commissionRate ?? 10;
+    const discRate = activeSimAmb?.partnerDiscountRate ?? 5;
+    const perOrderDiscount = Math.min(Math.round((simOrderValue * discRate) / 100), maxPartnerCap);
+    const netPerOrder = Math.max(0, simOrderValue - perOrderDiscount);
+    const retailCommission = Math.round((netPerOrder * commRate) / 100) * simOrderCount;
+    const giftTotal = simGiftQty * simGiftBudget;
+    const giftCommission = Math.round((giftTotal * GIFT_SERVICE_COMMISSION_RATE) / 100);
+    return {
+      commRate,
+      discRate,
+      perOrderDiscount,
+      netPerOrder,
+      retailCommission,
+      giftTotal,
+      giftCommission,
+      totalPayout: retailCommission + giftCommission,
+    };
+  }, [activeSimAmb, simOrderValue, simOrderCount, simGiftQty, simGiftBudget, maxPartnerCap]);
+
+  const scopedStats = useMemo(() => {
+    if (!analytics) return null;
+    if (selectedScope === 'ALL') {
+      return {
+        label: 'Toàn hệ thống B2A2C',
+        revenue: analytics.completedB2aRevenue,
+        earnedCommission: analytics.totalEarnedCommission,
+        pendingCommission: analytics.totalPendingCommission,
+        giftCommission: analytics.totalGiftCommission,
+        totalOrders: analytics.b2aOrders,
+        completedOrders: analytics.ambassadorPerformances.reduce((s, a) => s + a.completedOrders, 0),
+        giftRequests: analytics.totalGiftRequests,
+        sharePercent: analytics.b2aOrderSharePercent,
+      };
+    }
+    const found = analytics.ambassadorPerformances.find((a) => a.code === selectedScope);
+    if (!found) return null;
+    const share =
+      analytics.b2aOrders > 0 ? Math.round((found.totalOrders * 100) / analytics.b2aOrders) : 0;
+    return {
+      label: found.name,
+      revenue: found.completedRevenue,
+      earnedCommission: found.earnedCommission,
+      pendingCommission: found.pendingCommission,
+      giftCommission: found.giftCommission,
+      totalOrders: found.totalOrders,
+      completedOrders: found.completedOrders,
+      giftRequests: found.giftRequestCount,
+      sharePercent: share,
+    };
+  }, [analytics, selectedScope]);
+
+  const chartBars = useMemo(() => {
+    if (!analytics) return [];
+    if (chartView === 'ambassadors') {
+      return analytics.ambassadorPerformances.map((a) => ({
+        key: a.code,
+        label: a.code.replace('AMB-', ''),
+        fullLabel: a.name,
+        primaryValue: chartMetric === 'revenue' ? a.completedRevenue : a.totalOrders,
+        secondaryValue:
+          chartMetric === 'revenue' ? a.earnedCommission + a.giftCommission : a.completedOrders,
+        extraText:
+          chartMetric === 'revenue'
+            ? `Hoa hồng chốt + Set Quà: ${formatVND(a.earnedCommission + a.giftCommission)}`
+            : `${a.completedOrders} hoàn thành • ${a.giftRequestCount} dự án Set Quà`,
+      }));
+    }
+    return analytics.dailySeries.map((d) => ({
+      key: d.dateKey,
+      label: d.dateLabel,
+      fullLabel: `Ngày ${d.dateLabel}`,
+      primaryValue: chartMetric === 'revenue' ? d.revenue : d.orderCount,
+      secondaryValue: chartMetric === 'revenue' ? d.b2aRevenue : d.b2aOrderCount,
+      extraText:
+        chartMetric === 'revenue'
+          ? `Doanh thu qua Đại sứ: ${formatVND(d.b2aRevenue)}`
+          : `Đơn qua Đại sứ: ${d.b2aOrderCount} / ${d.orderCount} tổng đơn`,
+    }));
+  }, [analytics, chartView, chartMetric]);
+
+  useEffect(() => {
+    if (chartBars.length > 0) {
+      let bestIdx = 0;
+      for (let i = 1; i < chartBars.length; i++) {
+        if (chartBars[i].primaryValue > chartBars[bestIdx].primaryValue) {
+          bestIdx = i;
         }
       }
+      setHoveredIdx(bestIdx);
     }
+  }, [chartBars]);
 
-    const finalNetTotal = Math.max(0, simRetailSubtotal - customerDiscount);
-    const ambassadorCommission = Math.round((finalNetTotal * retailCommissionRate) / 100);
+  const activePoint = chartBars[hoveredIdx] ?? chartBars[0] ?? null;
 
-    return {
-      grossAmount: simRetailSubtotal,
-      customerDiscount,
-      discountRuleNote,
-      finalNetTotal,
-      ambassadorCommission,
-      commissionRateUsed: retailCommissionRate,
-      formulaNote: `${retailCommissionRate}% × ${formatVND(finalNetTotal)} (Tính trực tiếp trên giá trị đơn hoàn tất)`,
-    };
-  }, [
-    activeVouchers,
-    simAmbassador,
-    simDiscountChoice,
-    simGiftBudget,
-    simGiftQty,
-    simMode,
-    simRetailSubtotal,
-  ]);
+  // SVG dimensions for right interactive chart
+  const svgW = 540;
+  const svgH = 220;
+  const padL = 56;
+  const padR = 20;
+  const padT = 26;
+  const padB = 34;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
 
-  const scrollToSimulator = () => {
-    const el = document.getElementById('b2a-commission-simulator');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
+  const maxChartVal = useMemo(() => {
+    const maxRaw = Math.max(1, ...chartBars.map((b) => b.primaryValue));
+    if (chartMetric === 'orders') return Math.max(4, Math.ceil(maxRaw * 1.25));
+    const step = maxRaw >= 2000000 ? 1000000 : maxRaw >= 500000 ? 250000 : 100000;
+    return Math.ceil((maxRaw * 1.15) / step) * step;
+  }, [chartBars, chartMetric]);
 
-  const getTagToneClasses = (tone: 'violet' | 'pink' | 'yellow' | 'orange' | 'dark') => {
-    switch (tone) {
-      case 'violet':
-        return 'bg-[#5e27f7] text-white border-[#3d12c6] hover:bg-[#4c1ae1]';
-      case 'pink':
-        return 'bg-[#ff559d] text-white border-[#d42672] hover:bg-[#ff6bab]';
-      case 'yellow':
-        return 'bg-[#ffce2b] text-[#14121a] border-[#e5b309] hover:bg-[#ffe066]';
-      case 'orange':
-        return 'bg-[#fa7921] text-white border-[#d95d0b] hover:bg-[#fb8d42]';
-      default:
-        return 'bg-[#14121a] text-white border-black hover:bg-[#3a3745]';
-    }
-  };
+  const svgPoints = useMemo(() => {
+    const n = chartBars.length;
+    if (n === 0) return [];
+    return chartBars.map((b, i) => {
+      const x = n === 1 ? padL + plotW / 2 : padL + (plotW / n) * (i + 0.5);
+      const y = padT + plotH - (b.primaryValue / maxChartVal) * plotH;
+      return { x, y, item: b };
+    });
+  }, [chartBars, maxChartVal, plotW, plotH]);
 
-  const activeResponsePoint =
-    responseGeometry.pts[activeMonthIdx] ?? responseGeometry.pts[responseGeometry.pts.length - 1];
+  const statusChartRows = useMemo(() => {
+    if (!analytics) return [];
+    const sb = analytics.statusBreakdown;
+    return [
+      { label: 'Đơn Hoàn thành', value: sb.completedOrders, color: '#10b981' },
+      { label: 'Đơn Đang giao', value: sb.shippingOrders, color: '#38bdf8' },
+      { label: 'Đơn Chờ xác nhận', value: sb.pendingOrders, color: '#ffce2b' },
+      { label: 'Đơn Đã hủy', value: sb.cancelledOrders, color: '#ff559d' },
+      { label: 'Set Quà Hoàn thành/Báo giá', value: sb.completedGifts + sb.quotedGifts, color: '#5e27f7' },
+    ];
+  }, [analytics]);
+
+  const maxStatusCount = Math.max(1, ...statusChartRows.map((r) => r.value));
 
   return (
-    <div className="space-y-12 py-2">
-      {/* 1. Outcrowd Indigo Hero + Inline 3D Manifesto */}
+    <div className="space-y-10 pb-6">
+      {/* SECTION 1: LIVE HERO BANNER */}
       <section
-        className="relative overflow-hidden rounded-[30px] border-2 border-[#3d12c6]/40 p-7 text-white shadow-[0_28px_65px_rgba(45,12,152,0.24)] sm:p-11"
+        className="rounded-[28px] p-6 sm:p-9 text-white border-2 border-[#14121a]/15 shadow-md"
         style={{
-          background: 'radial-gradient(circle at 20% 20%, #5e27f7 0%, #4315cc 55%, #2d0b9b 100%)',
+          background:
+            'linear-gradient(125deg, #1d0c6e 0%, #4b1ee0 48%, #5e27f7 76%, #ff559d 100%)',
         }}
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-[#ff6bab]/25 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/3 h-72 w-72 rounded-full bg-[#ffce2b]/20 blur-3xl"
-        />
-
-        <div className="relative z-10 space-y-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div className="max-w-3xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-[#ffce2b] backdrop-blur-sm">
-                <TrendingUp className="h-3.5 w-3.5" />
-                <span>Đo Lường Hiệu Quả B2A2C &amp; Đối Soát Minh Bạch</span>
-              </span>
-
-              <h1 className="mt-4 font-display text-[clamp(28px,4vw,46px)] font-light leading-[1.15] tracking-[-1.4px] text-white">
-                <span>Nền Tảng B2A2C Thông Minh </span>
-                <span className="mx-1 inline-flex h-9 w-9 translate-y-1.5 items-center justify-center rounded-2xl bg-white/15 p-1 ring-1 ring-white/25">
-                  <svg viewBox="0 0 64 64" fill="none" className="h-6 w-6" aria-hidden="true">
-                    <path
-                      d="M32 18 C22 4, 4 10, 6 28 C8 44, 28 56, 36 60 C46 52, 62 36, 58 20 C55 8, 40 6, 32 18Z"
-                      fill="#fa7921"
-                      transform="translate(-2, 2)"
-                    />
-                    <path
-                      d="M34 18 C24 4, 6 10, 8 28 C10 44, 30 56, 38 60 C48 52, 64 36, 60 20 C57 8, 42 6, 34 18Z"
-                      fill="#ff6bab"
-                    />
-                  </svg>
-                </span>
-                <span className="font-semibold text-[#ffce2b]">Minh Bạch Hóa Hoa Hồng Đại Sứ</span>{' '}
-                <span>Và Quà Tặng </span>
-                <span className="mx-1 inline-flex h-9 w-9 translate-y-1.5 items-center justify-center rounded-2xl bg-white/15 p-1 ring-1 ring-white/25">
-                  <svg viewBox="0 0 64 64" fill="none" className="h-6 w-6" aria-hidden="true">
-                    <defs>
-                      <radialGradient id="b2aDribbbleOrb" cx="30%" cy="25%" r="70%">
-                        <stop offset="0%" stopColor="#fff3b0" />
-                        <stop offset="52%" stopColor="#ff6bab" />
-                        <stop offset="100%" stopColor="#3d12c6" />
-                      </radialGradient>
-                    </defs>
-                    <circle cx="32" cy="32" r="25" fill="url(#b2aDribbbleOrb)" />
-                  </svg>
-                </span>{' '}
-                <span>Xanh Bền Vững</span>
-              </h1>
-
-              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/85 sm:text-base">
-                Mỗi giao dịch qua mạng lưới Đại sứ CLB Sinh viên UEH và KOC đều được ghi nhận tức
-                thì: khách hàng hưởng chiết khấu đối tác trực tiếp, còn Đại sứ được đối soát hoa
-                hồng chuẩn xác trên doanh thu thực thu đã hoàn thành.
-              </p>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="max-w-2xl space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-extrabold backdrop-blur-sm">
+              <BarChart3 className="h-3.5 w-3.5 text-[#ffce2b]" />
+              <span>Dữ liệu hiệu suất B2A2C trực tiếp từ Cơ sở dữ liệu</span>
             </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:w-72 lg:grid-cols-2">
-              <div className="rounded-2xl border border-white/25 bg-white/15 px-3.5 py-3 backdrop-blur-sm">
-                <p className="font-display text-2xl font-bold text-[#ffce2b]">
-                  {commissionRangeLabel}
-                </p>
-                <p className="mt-0.5 text-[11px] font-medium text-white/85">Hoa hồng bán lẻ</p>
-              </div>
-              <div className="rounded-2xl border border-white/25 bg-white/15 px-3.5 py-3 backdrop-blur-sm">
-                <p className="font-display text-2xl font-bold text-[#fcd5e6]">-5%</p>
-                <p className="mt-0.5 text-[11px] font-medium text-white/85">Ưu đãi khách mua</p>
-              </div>
-              <div className="rounded-2xl border border-white/25 bg-white/15 px-3.5 py-3 backdrop-blur-sm">
-                <p className="font-display text-2xl font-bold text-white">8%</p>
-                <p className="mt-0.5 text-[11px] font-medium text-white/85">Thưởng Set Quà B2B</p>
-              </div>
-              <div className="rounded-2xl border border-white/25 bg-white/15 px-3.5 py-3 backdrop-blur-sm">
-                <p className="font-display text-2xl font-bold text-white">{ambassadors.length}</p>
-                <p className="mt-0.5 text-[11px] font-medium text-white/85">Đại sứ đang mở</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/25 bg-white/10 px-5 py-4 backdrop-blur-md">
-            <div className="flex items-center gap-2.5 text-xs text-white/90 sm:text-sm">
-              <ShieldCheck className="h-5 w-5 shrink-0 text-[#ffce2b]" />
-              <span>
-                Dữ liệu đơn hàng và quỹ hoa hồng được <strong>cập nhật tự động</strong> và bảo mật
-                riêng tư cho từng tài khoản Đại sứ.
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={scrollToSimulator}
-                className="inline-flex items-center gap-2 rounded-full bg-[#ffce2b] px-5 py-2.5 text-xs font-bold text-[#14121a] shadow-md transition hover:bg-[#ffe066] sm:text-sm"
+            <h1 className="font-display text-3xl sm:text-4xl font-bold leading-tight">
+              Hiệu Quả Mạng Lưới Đại Sứ &amp; Đối Soát Hoa Hồng Minh Bạch
+            </h1>
+            <p className="text-sm sm:text-base text-white/85 leading-relaxed">
+              Mọi số liệu doanh thu, tỷ lệ đơn hàng, cơ cấu danh mục sản phẩm và quỹ hoa hồng bên
+              dưới đều được tổng hợp trực tiếp từ cơ sở dữ liệu Lotus Shop theo thời gian thực.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <a
+                href="#b2a-commission-simulator"
+                className="inline-flex items-center gap-2 rounded-full bg-[#ffce2b] px-5 py-2.5 text-sm font-extrabold text-[#14121a] shadow-sm hover:bg-[#f5c218] transition"
               >
                 <Calculator className="h-4 w-4" />
-                <span>Ước tính Hoa hồng &amp; Ưu đãi</span>
-              </button>
-
+                Ước tính Hoa hồng &amp; Ưu đãi
+              </a>
               <button
                 type="button"
                 onClick={onOpenAmbassadorPortal}
-                className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-white/25 sm:text-sm"
+                className="inline-flex items-center gap-2 rounded-full bg-white/15 px-5 py-2.5 text-sm font-bold text-white border border-white/30 hover:bg-white/25 transition"
               >
-                <Award className="h-4 w-4 text-[#ff6bab]" />
-                <span>Mở Portal Đại sứ</span>
+                <Award className="h-4 w-4 text-[#ffce2b]" />
+                Mở Portal Đại sứ
               </button>
+              <button
+                type="button"
+                onClick={() => void loadAnalytics()}
+                disabled={loadingAnalytics}
+                className="inline-flex items-center gap-1.5 rounded-full bg-black/25 px-4 py-2.5 text-xs font-bold text-white/90 hover:bg-black/40 transition"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingAnalytics ? 'animate-spin' : ''}`} />
+                Làm mới DB
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:w-[320px] shrink-0">
+            <div className="rounded-2xl bg-white/12 p-4 border border-white/20 backdrop-blur-sm">
+              <p className="font-display text-2xl font-extrabold text-[#ffce2b]">
+                {analytics ? `${analytics.minCommissionRate}–${analytics.maxCommissionRate}%` : '—'}
+              </p>
+              <p className="mt-1 text-xs text-white/80">Hoa hồng bán lẻ (từ DB)</p>
+            </div>
+            <div className="rounded-2xl bg-white/12 p-4 border border-white/20 backdrop-blur-sm">
+              <p className="font-display text-2xl font-extrabold text-white">
+                {analytics ? `-${analytics.partnerDiscountRate}%` : '—'}
+              </p>
+              <p className="mt-1 text-xs text-white/80">Ưu đãi đối tác cho Khách</p>
+            </div>
+            <div className="rounded-2xl bg-white/12 p-4 border border-white/20 backdrop-blur-sm">
+              <p className="font-display text-2xl font-extrabold text-[#ffce2b]">
+                {GIFT_SERVICE_COMMISSION_RATE}%
+              </p>
+              <p className="mt-1 text-xs text-white/80">Hoa hồng Set Quà B2B</p>
+            </div>
+            <div className="rounded-2xl bg-white/12 p-4 border border-white/20 backdrop-blur-sm">
+              <p className="font-display text-2xl font-extrabold text-white">
+                {analytics ? analytics.activeAmbassadors : ambassadors.length}
+              </p>
+              <p className="mt-1 text-xs text-white/80">Đại sứ đang hoạt động</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Dual-Panel Interactive B2A Analytics & Reporting Bento */}
-      <section className="space-y-6">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+      {/* SECTION 2: INTERACTIVE BENTO ANALYTICS (100% REAL DB) */}
+      <section className="space-y-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#5e27f7]/30 bg-[#5e27f7]/10 px-3.5 py-1 text-xs font-bold text-[#4c1ae1]">
-              <BarChart3 className="h-3.5 w-3.5" />
-              Phân tích dữ liệu Sen &amp; Báo cáo B2A2C
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#5e27f7]/10 border border-[#5e27f7]/25 px-3 py-1 text-xs font-extrabold text-[#5e27f7]">
+              <TrendingUp className="h-3.5 w-3.5" />
+              Phân tích dữ liệu Sen &amp; Báo cáo B2A2C trực tiếp
             </span>
-            <h2 className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#14121a] sm:text-4xl">
-              Bức Tranh Tăng Trưởng Mạng Lưới Đại Sứ
+            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-[#14121a]">
+              Bức Tranh Hiệu Suất Thực Tế Mạng Lưới Đại Sứ
             </h2>
           </div>
-          <p className="text-xs font-medium text-[#6f6d78] sm:text-sm">
-            Di chuột hoặc nhấn vào từng mốc trên biểu đồ để xem chi tiết doanh thu &amp; số đơn
+          <p className="text-xs sm:text-sm text-slate-600">
+            Di chuột hoặc nhấn vào từng cột trên biểu đồ để xem chi tiết doanh thu, hoa hồng &amp; số đơn từ DB
           </p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left Panel: 3-Slide Interactive Deck */}
-          <div
-            className="flex flex-col justify-between rounded-[28px] border-2 border-slate-300 bg-white p-6 shadow-md sm:p-7 lg:col-span-5"
-            onMouseEnter={() => setAutoRotate(false)}
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2 border-b-2 border-[#ecebf0] pb-3.5">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffeef5] text-[#d42672] ring-1 ring-[#f8a7cb]">
-                    <Flame className="h-4 w-4" />
-                  </span>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#3a3745]">
-                    Góc nhìn {activeSlide + 1}/3
-                  </span>
-                </div>
-
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* LEFT 5 COLS: 3-SLIDE DB DECK */}
+          <div className="lg:col-span-5 rounded-[26px] border-2 border-slate-300 bg-white p-6 shadow-sm flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ff559d]/10 border border-[#ff559d]/25 px-3 py-1 text-[11px] font-extrabold text-[#d6337c]">
+                  <Flame className="h-3.5 w-3.5" />
+                  GÓC NHÌN {deckSlide + 1}/3
+                </span>
                 <button
                   type="button"
-                  onClick={() => setAutoRotate((prev) => !prev)}
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-[#f7f7f9] px-3 py-1 text-[11px] font-bold text-[#3a3745] transition hover:bg-slate-200"
+                  onClick={() => setAutoPlayDeck((p) => !p)}
+                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-slate-300 bg-[#f7f7f9] px-3 py-1 text-[11px] font-bold text-slate-700 hover:border-[#5e27f7]"
                 >
-                  {autoRotate ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                  <span>{autoRotate ? 'Đang tự chuyển' : 'Đang tạm dừng'}</span>
+                  {autoPlayDeck ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                  {autoPlayDeck ? 'Đang tự chuyển' : 'Đang tạm dừng'}
                 </button>
               </div>
 
-              {/* Slide 0: Crisp 2-Column Hashtag Grid */}
-              {activeSlide === 0 && (
-                <div className="mt-4 space-y-4">
+              {deckSlide === 0 && (
+                <div className="space-y-3">
                   <div>
                     <h3 className="font-display text-xl font-bold text-[#14121a]">
-                      Từ Khóa Sen Thịnh Hành Qua Đại Sứ
+                      Danh Mục &amp; Sản Phẩm Sen Trong Hệ Thống
                     </h3>
-                    <p className="mt-1 text-xs font-medium text-[#6f6d78]">
-                      Nhấn vào bất kỳ chủ đề nào để mở ngay danh mục sản phẩm Sen tương ứng
+                    <p className="text-xs text-slate-500 mt-1">
+                      Lấy trực tiếp từ {analytics?.totalProducts ?? products.length} sản phẩm trong DB — nhấn để lọc theo danh mục
                     </p>
                   </div>
+                  <div className="rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-3.5 grid grid-cols-2 gap-2.5">
+                    {(analytics?.topProducts ?? products.slice(0, 6)).slice(0, 6).map((p, idx) => {
+                      const sold = 'unitsSold' in p ? p.unitsSold : 0;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => onJumpToCategory(p.category)}
+                          className={`rounded-xl border px-3 py-2.5 text-left transition hover:scale-[1.02] ${
+                            TAG_TONES[idx % TAG_TONES.length]
+                          }`}
+                        >
+                          <p className="text-xs font-extrabold line-clamp-1">{p.name}</p>
+                          <div className="mt-1 flex items-center justify-between text-[10.5px] opacity-90">
+                            <span>{formatVND(p.price)}</span>
+                            <span className="rounded-full bg-black/20 px-1.5 py-0.5 font-bold">
+                              {sold > 0 ? `Bán ${sold}` : `Kho ${p.stock}`}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-4">
-                    {B2A_TRENDING_TAGS.map((item) => (
-                      <button
-                        key={item.tag}
-                        type="button"
-                        onClick={() => {
-                          onJumpToCategory(item.category);
-                          notify(
-                            'info',
-                            `Khám phá chủ đề ${item.tag}`,
-                            item.category === 'Tất cả'
-                              ? 'Đang hiển thị toàn bộ danh mục sản phẩm Sen.'
-                              : `Đã lọc theo nhóm "${item.category}".`
-                          );
-                        }}
-                        className={`flex flex-col items-start justify-between rounded-xl border px-3.5 py-2.5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${getTagToneClasses(
-                          item.tone
-                        )}`}
-                      >
-                        <span className="text-xs font-extrabold">{item.tag}</span>
-                        <span className="mt-1 rounded-md bg-black/15 px-1.5 py-0.5 text-[10px] font-bold">
-                          {item.heatLabel}
-                        </span>
-                      </button>
+              {deckSlide === 1 && (
+                <div className="space-y-3">
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-[#14121a]">
+                      Cơ Cấu Nhu Cầu Theo Danh Mục Thực Tế
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Tính theo doanh thu và số lượng bán thực tế từ các đơn hàng hợp lệ trong DB
+                    </p>
+                  </div>
+                  <div className="space-y-3 rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-4">
+                    {(analytics?.categoryDemands ?? []).map((seg, idx) => (
+                      <div key={seg.category} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-[#14121a]">{seg.category}</span>
+                          <span className="font-extrabold text-[#5e27f7]">{seg.sharePercent}%</span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full bg-gradient-to-r ${
+                              CATEGORY_GRADIENTS[idx % CATEGORY_GRADIENTS.length]
+                            }`}
+                            style={{ width: `${Math.max(8, seg.sharePercent)}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          {seg.productCount} sản phẩm • Tồn kho {seg.totalStock} • Đã bán {seg.unitsSold} ({formatVND(seg.revenue)})
+                        </p>
+                      </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Slide 1: Customer Segment Breakdown */}
-              {activeSlide === 1 && (
-                <div className="mt-4 space-y-4">
+              {deckSlide === 2 && (
+                <div className="space-y-3">
                   <div>
                     <h3 className="font-display text-xl font-bold text-[#14121a]">
-                      Cơ Cấu Nhu Cầu Đặt Hàng Qua Đại Sứ
+                      Phân Bổ Trạng Thái Đơn Hàng &amp; Set Quà
                     </h3>
-                    <p className="mt-1 text-xs font-medium text-[#6f6d78]">
-                      Tỷ trọng đóng góp theo từng phân khúc khách hàng &amp; đối tác tổ chức
+                    <p className="text-xs text-slate-500 mt-1">
+                      Tổng hợp trực tiếp từ bảng đơn hàng ({analytics?.totalOrders ?? 0}) và yêu cầu Set Quà ({analytics?.totalGiftRequests ?? 0})
                     </p>
                   </div>
-
-                  <div className="space-y-3 rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-4">
-                    {B2A_DEMAND_SEGMENTS.map((seg) => (
-                      <div key={seg.label} className="space-y-1">
-                        <div className="flex items-baseline justify-between gap-2 text-xs">
-                          <span className="font-bold text-[#14121a]">{seg.label}</span>
-                          <span className="font-display text-sm font-extrabold text-[#5e27f7]">
-                            {seg.sharePercent}%
+                  <div className="rounded-2xl border-2 border-[#14121a] bg-[#14121a] p-4 text-white space-y-3">
+                    {statusChartRows.map((row) => (
+                      <div key={row.label} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-white/85 font-semibold">{row.label}</span>
+                          <span className="font-mono font-extrabold text-[#ffce2b]">
+                            {row.value}
                           </span>
                         </div>
-                        <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div className="h-2 w-full rounded-full bg-white/15 overflow-hidden">
                           <div
-                            className={`h-full rounded-full bg-gradient-to-r ${seg.barClass} transition-all duration-500`}
-                            style={{ width: `${seg.sharePercent}%` }}
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${Math.max(6, Math.round((row.value / maxStatusCount) * 100))}%`,
+                              backgroundColor: row.color,
+                            }}
                           />
                         </div>
-                        <p className="text-[11px] font-medium text-[#6f6d78]">{seg.highlight}</p>
                       </div>
                     ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Slide 2: Interactive Speed Line Chart */}
-              {activeSlide === 2 && (
-                <div className="mt-4 space-y-3.5">
-                  <div>
-                    <h3 className="font-display text-xl font-bold text-[#14121a]">
-                      Tốc Độ Báo Giá &amp; Xử Lý Đơn B2A
-                    </h3>
-                    <p className="mt-0.5 text-xs font-medium text-[#6f6d78]">
-                      {activeResponseSeries.summaryNote}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border-2 border-[#2d0b9b] bg-[#0d0b14] p-4 text-white shadow-inner">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="inline-flex rounded-xl bg-white/10 p-1">
-                        {B2A_RESPONSE_SERIES.map((series) => {
-                          const active = series.id === responseSeriesId;
-                          return (
-                            <button
-                              key={series.id}
-                              type="button"
-                              onClick={() => setResponseSeriesId(series.id)}
-                              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                                active
-                                  ? 'bg-[#ffce2b] text-[#14121a] shadow-sm'
-                                  : 'text-slate-300 hover:text-white'
-                              }`}
-                            >
-                              {series.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <span className="rounded-lg bg-[#ffce2b]/20 px-2.5 py-1 text-xs font-extrabold text-[#ffce2b] ring-1 ring-[#ffce2b]/40">
-                        {activeResponsePoint.month}: {activeResponsePoint.displayValue}
-                      </span>
-                    </div>
-
-                    <p className="mt-2.5 text-[11px] font-medium text-slate-400">
-                      {activeResponseSeries.unitLabel}
-                    </p>
-
-                    <svg viewBox="0 0 340 155" className="mt-1 w-full overflow-visible">
-                      <defs>
-                        <linearGradient id="respAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#ffce2b" stopOpacity="0.35" />
-                          <stop offset="100%" stopColor="#ffce2b" stopOpacity="0.02" />
-                        </linearGradient>
-                      </defs>
-
-                      {responseGeometry.yTicks.map((tick) => (
-                        <g key={tick.val}>
-                          <line
-                            x1={38}
-                            y1={tick.y}
-                            x2={324}
-                            y2={tick.y}
-                            stroke="rgba(255,255,255,0.14)"
-                            strokeDasharray="3 4"
-                          />
-                          <text
-                            x={30}
-                            y={tick.y + 4}
-                            textAnchor="end"
-                            fill="#94a3b8"
-                            fontSize="10"
-                            fontWeight="600"
-                          >
-                            {tick.val}
-                            {activeResponseSeries.yUnit}
-                          </text>
-                        </g>
-                      ))}
-
-                      <path d={responseGeometry.areaPath} fill="url(#respAreaGrad)" />
-                      <path
-                        d={responseGeometry.linePath}
-                        fill="none"
-                        stroke="#ffce2b"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-
-                      <line
-                        x1={activeResponsePoint.x}
-                        y1={14}
-                        x2={activeResponsePoint.x}
-                        y2={responseGeometry.baseY}
-                        stroke="#ffce2b"
-                        strokeOpacity="0.5"
-                        strokeDasharray="3 3"
-                      />
-
-                      {responseGeometry.pts.map((pt, idx) => {
-                        const isSelected = idx === activeMonthIdx;
-                        return (
-                          <g
-                            key={pt.month}
-                            className="cursor-pointer"
-                            onMouseEnter={() => setActiveMonthIdx(idx)}
-                            onClick={() => setActiveMonthIdx(idx)}
-                          >
-                            <circle cx={pt.x} cy={pt.y} r={12} fill="transparent" />
-                            {isSelected && (
-                              <circle
-                                cx={pt.x}
-                                cy={pt.y}
-                                r={8}
-                                fill="#ffce2b"
-                                fillOpacity="0.28"
-                              />
-                            )}
-                            <circle
-                              cx={pt.x}
-                              cy={pt.y}
-                              r={isSelected ? 5 : 3.5}
-                              fill={isSelected ? '#ffce2b' : '#0d0b14'}
-                              stroke="#ffce2b"
-                              strokeWidth="2.5"
-                            />
-                            <text
-                              x={pt.x}
-                              y={148}
-                              textAnchor="middle"
-                              fill={isSelected ? '#ffce2b' : '#94a3b8'}
-                              fontSize="10.5"
-                              fontWeight={isSelected ? '800' : '600'}
-                            >
-                              {pt.month}
-                            </text>
-                          </g>
-                        );
-                      })}
-                    </svg>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* 3 Outcrowd Colored Progress Tabs (Violet, Pink, Yellow) */}
-            <div className="mt-6 border-t-2 border-[#ecebf0] pt-4">
-              <div className="grid grid-cols-3 gap-2.5">
-                {[
-                  { idx: 0, label: '01. Từ khóa', activeBar: 'bg-[#5e27f7]', bgBar: 'bg-[#e1d8fc]' },
-                  { idx: 1, label: '02. Cơ cấu KH', activeBar: 'bg-[#ff6bab]', bgBar: 'bg-[#fad3e4]' },
-                  { idx: 2, label: '03. Tốc độ', activeBar: 'bg-[#ffce2b]', bgBar: 'bg-[#f6edc0]' },
-                ].map((seg) => {
-                  const isCurrent = activeSlide === seg.idx;
-                  return (
-                    <button
-                      key={seg.idx}
-                      type="button"
-                      onClick={() => {
-                        setActiveSlide(seg.idx);
-                        setAutoRotate(false);
-                      }}
-                      className="group text-left"
-                    >
-                      <div className={`h-2.5 w-full overflow-hidden rounded-full ${seg.bgBar}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${seg.activeBar} ${
-                            isCurrent ? 'w-full' : 'w-1/4 opacity-55 group-hover:w-1/2'
-                          }`}
-                        />
-                      </div>
-                      <p
-                        className={`mt-1.5 text-xs font-bold ${
-                          isCurrent ? 'text-[#14121a]' : 'text-[#6f6d78] group-hover:text-[#14121a]'
-                        }`}
-                      >
-                        {seg.label}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Slide Switcher */}
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200">
+              {[
+                { idx: 0 as const, label: '01. Sản phẩm' },
+                { idx: 1 as const, label: '02. Danh mục' },
+                { idx: 2 as const, label: '03. Trạng thái' },
+              ].map((s) => (
+                <button
+                  key={s.idx}
+                  type="button"
+                  onClick={() => {
+                    setDeckSlide(s.idx);
+                    setAutoPlayDeck(false);
+                  }}
+                  className={`rounded-xl px-2.5 py-2 text-xs font-bold transition border-2 ${
+                    deckSlide === s.idx
+                      ? 'border-[#5e27f7] bg-[#5e27f7]/10 text-[#5e27f7]'
+                      : 'border-slate-200 bg-[#f7f7f9] text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Right Panel: Interactive Weekly Revenue & Orders Performance Chart */}
-          <div className="flex flex-col justify-between rounded-[28px] border-2 border-slate-300 bg-white p-6 shadow-md sm:p-7 lg:col-span-7">
-            <div className="space-y-5">
-              <div className="flex flex-col justify-between gap-4 border-b-2 border-[#ecebf0] pb-4 sm:flex-row sm:items-start">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f8a7cb] bg-[#ffeef5] px-3 py-1 text-xs font-bold text-[#d42672]">
-                    <Zap className="h-3.5 w-3.5" />
-                    {activePerfPreset.ambassadorCodeHint}
+          {/* RIGHT 7 COLS: LIVE DB PERFORMANCE CHART */}
+          <div className="lg:col-span-7 rounded-[26px] border-2 border-slate-300 bg-white p-6 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ff559d]/10 border border-[#ff559d]/25 px-3 py-1 text-[11px] font-extrabold text-[#d6337c]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {analytics?.activeAmbassadors ?? ambassadors.length} Đại sứ đang hoạt động
+                </span>
+                <h3 className="mt-2 font-display text-xl sm:text-2xl font-bold text-[#14121a]">
+                  Biểu Đồ Hiệu Suất Đại Sứ &amp; Doanh Thu Thực Tế
+                </h3>
+              </div>
+
+              {/* Dynamic Scope Filter from DB Ambassadors */}
+              <div className="flex flex-wrap gap-1.5 rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedScope('ALL')}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    selectedScope === 'ALL'
+                      ? 'bg-[#5e27f7] text-white shadow-sm'
+                      : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  Toàn hệ thống
+                </button>
+                {(analytics?.ambassadorPerformances ?? []).map((amb) => (
+                  <button
+                    key={amb.code}
+                    type="button"
+                    onClick={() => setSelectedScope(amb.code)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      selectedScope === amb.code
+                        ? 'bg-[#5e27f7] text-white shadow-sm'
+                        : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {amb.code.replace('AMB-', '')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 3 Real KPI Readout Boxes */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-2xl border-2 border-[#ff559d]/35 bg-[#ff559d]/5 p-4">
+                <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#d6337c]">
+                  Doanh thu hoàn thành
+                </p>
+                <p className="mt-1 font-display text-xl font-extrabold text-[#d6337c]">
+                  {scopedStats ? formatVND(scopedStats.revenue) : '—'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  {scopedStats ? `${scopedStats.completedOrders}/${scopedStats.totalOrders} đơn chốt` : ''}
+                </p>
+              </div>
+              <div className="rounded-2xl border-2 border-[#5e27f7]/35 bg-[#5e27f7]/5 p-4">
+                <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#5e27f7]">
+                  Quỹ hoa hồng thực nhận
+                </p>
+                <p className="mt-1 font-display text-xl font-extrabold text-[#5e27f7]">
+                  {scopedStats
+                    ? formatVND(scopedStats.earnedCommission + scopedStats.giftCommission)
+                    : '—'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  {scopedStats
+                    ? `Bán lẻ ${formatVND(scopedStats.earnedCommission)} + Set Quà ${formatVND(scopedStats.giftCommission)}`
+                    : ''}
+                </p>
+              </div>
+              <div className="rounded-2xl border-2 border-[#14121a] bg-[#14121a] p-4 text-white">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10.5px] font-bold text-white/75 truncate">
+                    {activePoint ? activePoint.fullLabel : 'Đang tải...'}
+                  </p>
+                  <span className="rounded-full bg-[#5e27f7] px-2 py-0.5 text-[10px] font-extrabold">
+                    DB Live
                   </span>
-                  <h3 className="mt-2 font-display text-2xl font-bold text-[#14121a]">
-                    Biểu Đồ Hiệu Suất Đại Sứ &amp; Doanh Thu Theo Tuần
-                  </h3>
+                </div>
+                <p className="mt-1 font-display text-xl font-extrabold text-[#ffce2b]">
+                  {activePoint
+                    ? chartMetric === 'revenue'
+                      ? formatVND(activePoint.primaryValue)
+                      : `${activePoint.primaryValue} đơn hàng`
+                    : '—'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-white/75 truncate">
+                  {activePoint?.extraText ?? ''}
+                </p>
+              </div>
+            </div>
+
+            {/* Interactive SVG Chart Box */}
+            <div className="rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setChartView('ambassadors')}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      chartView === 'ambassadors'
+                        ? 'bg-[#14121a] text-white'
+                        : 'text-slate-600 hover:text-[#14121a]'
+                    }`}
+                  >
+                    Theo từng Đại sứ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartView('daily')}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      chartView === 'daily'
+                        ? 'bg-[#14121a] text-white'
+                        : 'text-slate-600 hover:text-[#14121a]'
+                    }`}
+                  >
+                    7 ngày gần nhất
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5 rounded-2xl border-2 border-slate-200 bg-[#f7f7f9] p-1.5">
-                  {B2A_PERFORMANCE_PRESETS.map((preset) => {
-                    const active = preset.id === perfPresetId;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          setPerfPresetId(preset.id);
-                          setActiveWeekIdx(7);
-                        }}
-                        className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                          active
-                            ? 'bg-[#5e27f7] text-white shadow-sm'
-                            : 'text-[#3a3745] hover:bg-white hover:text-[#14121a]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
+                <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('revenue')}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      chartMetric === 'revenue'
+                        ? 'bg-[#ff559d] text-white'
+                        : 'text-slate-600 hover:text-[#14121a]'
+                    }`}
+                  >
+                    Doanh thu (VNĐ)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartMetric('orders')}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      chartMetric === 'orders'
+                        ? 'bg-[#5e27f7] text-white'
+                        : 'text-slate-600 hover:text-[#14121a]'
+                    }`}
+                  >
+                    Số đơn hàng
+                  </button>
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border-2 border-[#f8a7cb] bg-[#ffeef5]/70 px-4 py-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#d42672]">
-                    Tương tác Góc Tuyển Chọn
-                  </p>
-                  <p className="mt-0.5 font-display text-2xl font-extrabold text-[#ff559d]">
-                    {activePerfPreset.engagementGrowth}
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border-2 border-[#5e27f7]/35 bg-[#5e27f7]/5 px-4 py-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3d12c6]">
-                    Tỷ trọng Đơn qua Đại sứ
-                  </p>
-                  <p className="mt-0.5 font-display text-2xl font-extrabold text-[#5e27f7]">
-                    {activePerfPreset.referralShareGrowth}
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border-2 border-[#0d0b14] bg-[#0d0b14] px-4 py-3 text-white">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-[#ffce2b]">
-                    <span>Đang xem: Tuần {activeWeekPoint.week}</span>
-                    {weekDeltaPercent !== null && (
-                      <span className="rounded-md bg-[#5e27f7]/40 px-1.5 py-0.5 text-[10px] text-[#fcd5e6]">
-                        +{weekDeltaPercent}%
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 font-display text-xl font-extrabold text-white">
-                    {chartMetric === 'revenue'
-                      ? `${activeWeekPoint.revenueMillions.toFixed(1)} triệu đ`
-                      : `${activeWeekPoint.ordersCount} đơn hàng`}
-                  </p>
-                  <p className="text-[11px] text-slate-300">
-                    {chartMetric === 'revenue'
-                      ? `${activeWeekPoint.ordersCount} đơn • Chuyển đổi ${activeWeekPoint.conversionRate}%`
-                      : `Doanh thu ${activeWeekPoint.revenueMillions.toFixed(1)}tr • Chuyển đổi ${activeWeekPoint.conversionRate}%`}
-                  </p>
-                </div>
-              </div>
-
-              {/* Interactive SVG Combo Bar + Smooth Area Line Chart */}
-              <div className="rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-4 sm:p-5">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#3a3745]">
-                    <span
-                      className={`inline-block h-2.5 w-2.5 rounded-full ${
-                        chartMetric === 'revenue' ? 'bg-[#ff559d]' : 'bg-[#5e27f7]'
-                      }`}
-                    />
-                    <span>
-                      {chartMetric === 'revenue'
-                        ? 'Doanh thu qua Đại sứ (Triệu VNĐ / tuần)'
-                        : 'Số lượng đơn hàng hoàn tất qua Đại sứ (Đơn / tuần)'}
-                    </span>
-                  </div>
-
-                  <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5 shadow-sm">
-                    <button
-                      type="button"
-                      onClick={() => setChartMetric('revenue')}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                        chartMetric === 'revenue'
-                          ? 'bg-[#ff559d] text-white'
-                          : 'text-[#6f6d78] hover:text-[#14121a]'
-                      }`}
-                    >
-                      Doanh thu (tr đ)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartMetric('orders')}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                        chartMetric === 'orders'
-                          ? 'bg-[#5e27f7] text-white'
-                          : 'text-[#6f6d78] hover:text-[#14121a]'
-                      }`}
-                    >
-                      Số đơn hàng
-                    </button>
-                  </div>
-                </div>
-
-                <svg viewBox="0 0 540 235" className="w-full overflow-visible">
+              <div className="w-full overflow-x-auto">
+                <svg
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  className="w-full min-w-[420px] h-[220px]"
+                  role="img"
+                  aria-label="Biểu đồ hiệu suất B2A2C từ dữ liệu thực tế"
+                >
                   <defs>
-                    <linearGradient id="perfAreaPink" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#ff559d" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="#ff559d" stopOpacity="0.02" />
-                    </linearGradient>
-                    <linearGradient id="perfAreaViolet" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#5e27f7" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="#5e27f7" stopOpacity="0.02" />
+                    <linearGradient id="liveChartFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop
+                        offset="0%"
+                        stopColor={chartMetric === 'revenue' ? '#ff559d' : '#5e27f7'}
+                        stopOpacity="0.28"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor={chartMetric === 'revenue' ? '#ff559d' : '#5e27f7'}
+                        stopOpacity="0.02"
+                      />
                     </linearGradient>
                   </defs>
 
-                  {perfGeometry.yTicks.map((tick) => (
-                    <g key={tick.label}>
-                      <line
-                        x1={perfGeometry.padL}
-                        y1={tick.y}
-                        x2={540 - perfGeometry.padR}
-                        y2={tick.y}
-                        stroke="#cbd5e1"
-                        strokeWidth="1"
-                        strokeDasharray="4 4"
-                      />
-                      <text
-                        x={perfGeometry.padL - 10}
-                        y={tick.y + 4}
-                        textAnchor="end"
-                        fill="#3a3745"
-                        fontSize="11"
-                        fontWeight="700"
-                      >
-                        {tick.label}
-                      </text>
-                    </g>
-                  ))}
-
-                  {perfGeometry.pts.map((pt, idx) => {
-                    const isSelected = idx === activeWeekIdx;
-                    const barHeight = Math.max(4, perfGeometry.baseY - pt.y);
+                  {/* Horizontal Y gridlines */}
+                  {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+                    const y = padT + plotH - ratio * plotH;
+                    const val = Math.round(maxChartVal * ratio);
+                    const label =
+                      chartMetric === 'revenue'
+                        ? val >= 1000000
+                          ? `${(val / 1000000).toFixed(1)}tr`
+                          : val >= 1000
+                            ? `${Math.round(val / 1000)}k`
+                            : '0'
+                        : `${val}`;
                     return (
-                      <rect
-                        key={`bar-${pt.week}`}
-                        x={pt.x - 13}
-                        y={pt.y}
-                        width={26}
-                        height={barHeight}
-                        rx={6}
-                        fill={
-                          isSelected
-                            ? chartMetric === 'revenue'
-                              ? '#fcd5e6'
-                              : '#ddd6fe'
-                            : '#e2e8f0'
-                        }
-                        fillOpacity={isSelected ? 0.85 : 0.55}
-                        className="cursor-pointer transition-all duration-200"
-                        onMouseEnter={() => setActiveWeekIdx(idx)}
-                        onClick={() => setActiveWeekIdx(idx)}
-                      />
-                    );
-                  })}
-
-                  <path
-                    d={perfGeometry.areaPath}
-                    fill={chartMetric === 'revenue' ? 'url(#perfAreaPink)' : 'url(#perfAreaViolet)'}
-                  />
-                  <path
-                    d={perfGeometry.linePath}
-                    fill="none"
-                    stroke={chartMetric === 'revenue' ? '#ff559d' : '#5e27f7'}
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  <line
-                    x1={activeWeekPoint.x}
-                    y1={perfGeometry.padT}
-                    x2={activeWeekPoint.x}
-                    y2={perfGeometry.baseY}
-                    stroke={chartMetric === 'revenue' ? '#ff559d' : '#5e27f7'}
-                    strokeWidth="1.5"
-                    strokeDasharray="3 3"
-                  />
-
-                  {perfGeometry.pts.map((pt, idx) => {
-                    const isSelected = idx === activeWeekIdx;
-                    const accent = chartMetric === 'revenue' ? '#ff559d' : '#5e27f7';
-                    return (
-                      <g
-                        key={pt.week}
-                        className="cursor-pointer"
-                        onMouseEnter={() => setActiveWeekIdx(idx)}
-                        onClick={() => setActiveWeekIdx(idx)}
-                      >
-                        <circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
-                        {isSelected && (
-                          <>
-                            <circle cx={pt.x} cy={pt.y} r={10} fill={accent} fillOpacity="0.2" />
-                            <rect
-                              x={Math.min(Math.max(pt.x - 32, perfGeometry.padL), 454)}
-                              y={Math.max(2, pt.y - 30)}
-                              width={64}
-                              height={20}
-                              rx={6}
-                              fill="#0d0b14"
-                            />
-                            <text
-                              x={Math.min(Math.max(pt.x, perfGeometry.padL + 32), 486)}
-                              y={Math.max(15, pt.y - 16)}
-                              textAnchor="middle"
-                              fill="#ffffff"
-                              fontSize="10.5"
-                              fontWeight="800"
-                            >
-                              {chartMetric === 'revenue'
-                                ? `${pt.revenueMillions.toFixed(1)}tr`
-                                : `${pt.ordersCount} đơn`}
-                            </text>
-                          </>
-                        )}
-                        <circle
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={isSelected ? 5.5 : 4}
-                          fill="#ffffff"
-                          stroke={accent}
-                          strokeWidth={isSelected ? '3' : '2.5'}
+                      <g key={ratio}>
+                        <line
+                          x1={padL}
+                          y1={y}
+                          x2={svgW - padR}
+                          y2={y}
+                          stroke="#cbd5e1"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
                         />
                         <text
-                          x={pt.x}
-                          y={224}
-                          textAnchor="middle"
-                          fill={isSelected ? accent : '#3a3745'}
-                          fontSize="11.5"
-                          fontWeight={isSelected ? '800' : '600'}
+                          x={padL - 8}
+                          y={y + 4}
+                          textAnchor="end"
+                          fontSize="10"
+                          fontWeight="700"
+                          fill="#475569"
                         >
-                          {pt.week}
+                          {label}
                         </text>
                       </g>
                     );
                   })}
+
+                  {/* Bars */}
+                  {svgPoints.map((pt, i) => {
+                    const barW = Math.min(44, Math.max(20, plotW / (svgPoints.length * 2.1)));
+                    const barH = Math.max(4, padT + plotH - pt.y);
+                    const isActive = i === hoveredIdx;
+                    return (
+                      <g
+                        key={pt.item.key}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredIdx(i)}
+                        onClick={() => setHoveredIdx(i)}
+                      >
+                        <rect
+                          x={pt.x - barW / 2}
+                          y={pt.y}
+                          width={barW}
+                          height={barH}
+                          rx="8"
+                          fill={
+                            isActive
+                              ? chartMetric === 'revenue'
+                                ? '#ff559d'
+                                : '#5e27f7'
+                              : '#cbd5e1'
+                          }
+                          opacity={isActive ? 0.92 : 0.65}
+                        />
+                        <text
+                          x={pt.x}
+                          y={svgH - 10}
+                          textAnchor="middle"
+                          fontSize="10.5"
+                          fontWeight={isActive ? '800' : '600'}
+                          fill={isActive ? '#14121a' : '#64748b'}
+                        >
+                          {pt.item.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Smooth overlay trendline when daily series */}
+                  {chartView === 'daily' && svgPoints.length > 1 && (
+                    <>
+                      <path
+                        d={`${buildSmoothPath(svgPoints)} L ${svgPoints[svgPoints.length - 1].x} ${
+                          padT + plotH
+                        } L ${svgPoints[0].x} ${padT + plotH} Z`}
+                        fill="url(#liveChartFill)"
+                      />
+                      <path
+                        d={buildSmoothPath(svgPoints)}
+                        fill="none"
+                        stroke={chartMetric === 'revenue' ? '#ff559d' : '#5e27f7'}
+                        strokeWidth="2.5"
+                      />
+                    </>
+                  )}
+
+                  {/* Active point indicator */}
+                  {svgPoints[hoveredIdx] && (
+                    <circle
+                      cx={svgPoints[hoveredIdx].x}
+                      cy={svgPoints[hoveredIdx].y}
+                      r="5.5"
+                      fill="#ffffff"
+                      stroke={chartMetric === 'revenue' ? '#ff559d' : '#5e27f7'}
+                      strokeWidth="3"
+                    />
+                  )}
                 </svg>
               </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-300 bg-[#f7f7f9] px-4 py-3 text-xs font-medium text-[#3a3745]">
-              <span>{activePerfPreset.conversionNote}</span>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('ambassadors')}
-                className="inline-flex items-center gap-1 font-extrabold text-[#5e27f7] hover:text-[#ff559d]"
-              >
-                <span>Xem các Đại sứ tiêu biểu</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. Signature Impact Metrics (+270K / 8X / +40h) */}
-      <section className="rounded-[28px] border-2 border-slate-300 bg-white p-6 shadow-md sm:p-10">
-        <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e5b309] bg-[#f6e79c] px-3.5 py-1 text-xs font-bold text-[#14121a]">
-            <Sparkles className="h-3.5 w-3.5 text-[#fa7921]" />
-            Chỉ số tác động thực tế
-          </span>
-          <h2 className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#14121a] sm:text-4xl">
-            Giá Trị Định Lượng Cho Doanh Nghiệp, Đại Sứ &amp; Khách Hàng
-          </h2>
+      {/* SECTION 3: REAL DB AMBASSADOR LEADERBOARD CARDS */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-[#14121a]">
+              Hiệu Quả Chi Tiết Theo Từng Đại Sứ (Dữ Liệu DB)
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 mt-1">
+              Mỗi thẻ phản ánh trực tiếp doanh số hoàn thành, quỹ hoa hồng bán lẻ &amp; Set Quà của từng Đại sứ
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('ambassadors')}
+            className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#5e27f7] hover:underline"
+          >
+            Xem danh bạ Đại sứ &amp; Góc Tuyển Chọn
+            <ArrowRight className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="mt-8 space-y-5">
-          {B2A_IMPACT_METRICS.map((row) => {
-            const pillColor =
-              row.tagTone === 'orange'
-                ? 'bg-[#fa7921] text-white border-[#d95d0b]'
-                : row.tagTone === 'pink'
-                ? 'bg-[#ff6bab] text-white border-[#d42672]'
-                : 'bg-[#5e27f7] text-white border-[#3d12c6]';
-
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {(analytics?.ambassadorPerformances ?? []).map((perf) => {
+            const matchedAmb = ambassadors.find((a) => a.code === perf.code);
             return (
-              <article
-                key={row.id}
-                className="grid items-center gap-6 rounded-3xl border-2 border-slate-300 bg-[#f7f7f9] p-5 shadow-sm transition hover:border-[#5e27f7] hover:bg-white hover:shadow-md sm:p-6 md:grid-cols-12"
+              <div
+                key={perf.code}
+                className="rounded-[24px] border-2 border-slate-300 bg-white p-5 shadow-sm flex flex-col justify-between gap-4"
               >
-                <div className="flex items-center gap-5 md:col-span-5">
-                  <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-white shadow-md sm:h-28 sm:w-28">
-                    {renderImpactArtwork(row.artVariant)}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={resolveAmbassadorAvatar({ code: perf.code, avatarUrl: perf.avatarUrl })}
+                      alt={perf.name}
+                      className="h-14 w-14 rounded-2xl object-cover border-2 border-slate-300 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="inline-block rounded-full bg-[#ffce2b] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#14121a]">
+                        {perf.tier}
+                      </span>
+                      <h3 className="mt-1 font-display text-base font-bold text-[#14121a] truncate">
+                        {perf.name}
+                      </h3>
+                      <p className="text-[11px] font-mono font-bold text-[#5e27f7]">{perf.code}</p>
+                    </div>
                   </div>
 
-                  <div>
-                    <span
-                      style={{ transform: `rotate(${row.tagTilt})` }}
-                      className={`inline-block rounded-full border px-3 py-1 text-[11px] font-extrabold shadow-sm ${pillColor}`}
-                    >
-                      {row.tagLabel}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl bg-[#f7f7f9] border border-slate-200 p-2.5">
+                      <p className="text-[10.5px] text-slate-500 font-semibold">Doanh thu chốt</p>
+                      <p className="font-display text-sm font-extrabold text-[#14121a]">
+                        {formatVND(perf.completedRevenue)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#5e27f7]/10 border border-[#5e27f7]/25 p-2.5">
+                      <p className="text-[10.5px] text-[#5e27f7] font-semibold">
+                        Hoa hồng ({perf.commissionRate}%)
+                      </p>
+                      <p className="font-display text-sm font-extrabold text-[#5e27f7]">
+                        {formatVND(perf.earnedCommission + perf.giftCommission)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between text-xs text-slate-600 pt-1">
+                    <span>
+                      Đơn hàng: <strong>{perf.completedOrders}</strong>/{perf.totalOrders}
                     </span>
-                    <p className="mt-1.5 font-display text-5xl font-extrabold tracking-tight text-[#14121a] sm:text-6xl">
-                      {row.metricDisplay}
-                    </p>
+                    <span>
+                      Set Quà: <strong>{perf.giftRequestCount}</strong> • SP:{' '}
+                      <strong>{perf.curatedProductCount}</strong>
+                    </span>
                   </div>
                 </div>
 
-                <div className="space-y-2.5 md:col-span-7">
-                  <h3 className="font-display text-xl font-bold text-[#14121a]">{row.headline}</h3>
-                  <p className="text-sm leading-relaxed text-[#3a3745]">{row.description}</p>
-                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#5e27f7]/25 bg-white px-3.5 py-1.5 text-xs font-bold text-[#4c1ae1]">
-                    <CheckCircle2 className="h-4 w-4 text-[#5e27f7]" />
-                    <span>{row.highlightBadge}</span>
-                  </div>
-                </div>
-              </article>
+                {matchedAmb && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectAmbassador(matchedAmb, true)}
+                    className="w-full rounded-xl bg-[#14121a] py-2.5 text-xs font-bold text-white hover:bg-[#5e27f7] transition inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Store className="h-3.5 w-3.5" />
+                    Mở Góc Tuyển Chọn {perf.code} (-{perf.partnerDiscountRate}%)
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
       </section>
 
-      {/* 4. Live Interactive B2A2C Commission & Partner Savings Simulator */}
+      {/* SECTION 4: LIVE B2A2C COMMISSION SIMULATOR */}
       <section
         id="b2a-commission-simulator"
-        className="rounded-[28px] border-2 border-[#5e27f7]/35 bg-[#f7f7f9] p-6 shadow-md sm:p-10"
+        className="rounded-[28px] border-2 border-slate-300 bg-[#f7f7f9] p-6 sm:p-8 shadow-sm space-y-6"
       >
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#5e27f7] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm">
-              <Calculator className="h-3.5 w-3.5 text-[#ffce2b]" />
-              Công cụ ước tính ưu đãi &amp; hoa hồng trực tuyến
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-slate-300 px-3 py-1 text-xs font-extrabold text-[#14121a]">
+              <Calculator className="h-3.5 w-3.5 text-[#5e27f7]" />
+              Công cụ ước tính theo tỷ lệ thực trong DB
             </span>
-            <h2 className="mt-3 font-display text-2xl font-bold tracking-tight text-[#14121a] sm:text-3xl">
-              Tính Thử Ưu Đãi Khách Hàng &amp; Quỹ Hoa Hồng Đại Sứ
+            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-[#14121a]">
+              Mô Phỏng Quỹ Hoa Hồng Bán Lẻ &amp; Set Quà B2B
             </h2>
-            <p className="mt-1.5 text-sm text-[#3a3745]">
-              Dự tính ngay mức tiết kiệm cho người mua và hoa hồng thực nhận của Đại sứ cho đơn hàng
-              bán lẻ hoặc dự án Set Quà sự kiện theo quy cách thực tế.
-            </p>
           </div>
-
-          <div className="inline-flex rounded-full border-2 border-slate-300 bg-white p-1.5 shadow-sm">
-            <button
-              type="button"
-              onClick={() => setSimMode('retail')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition sm:text-sm ${
-                simMode === 'retail'
-                  ? 'bg-[#5e27f7] text-white shadow-sm'
-                  : 'text-[#3a3745] hover:bg-slate-100'
-              }`}
-            >
-              <Store className="h-4 w-4" />
-              <span>Đơn Bán lẻ Cửa hàng</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSimMode('gift-set')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition sm:text-sm ${
-                simMode === 'gift-set'
-                  ? 'bg-[#ff559d] text-white shadow-sm'
-                  : 'text-[#3a3745] hover:bg-slate-100'
-              }`}
-            >
-              <Gift className="h-4 w-4" />
-              <span>Dự án Set Quà Sự kiện</span>
-            </button>
+          <div className="flex flex-wrap gap-2">
+            {ambassadors.map((a) => (
+              <button
+                key={a.code}
+                type="button"
+                onClick={() => setSimAmbCode(a.code)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold border-2 transition ${
+                  activeSimAmb?.code === a.code
+                    ? 'border-[#5e27f7] bg-[#5e27f7] text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-[#5e27f7]'
+                }`}
+              >
+                {a.code} ({a.commissionRate}%)
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-12">
-          <div className="space-y-5 rounded-3xl border-2 border-slate-300 bg-white p-6 shadow-md lg:col-span-7">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 rounded-2xl border-2 border-slate-300 bg-white p-5 space-y-5">
             <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-[#3a3745]">
-                1. Chọn Đại sứ đồng hành
-              </label>
-              <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
-                {ambassadors.map((amb) => {
-                  const active = simAmbassador?.code === amb.code;
-                  return (
-                    <button
-                      key={amb.code}
-                      type="button"
-                      onClick={() => setSimAmbassadorCode(amb.code)}
-                      className={`flex flex-col items-start rounded-2xl border-2 p-3.5 text-left transition ${
-                        active
-                          ? 'border-[#ff559d] bg-[#ffeef5] shadow-sm'
-                          : 'border-slate-300 bg-[#f7f7f9] hover:border-[#5e27f7] hover:bg-white'
-                      }`}
-                    >
-                      <div className="flex w-full items-center justify-between gap-1">
-                        <span className="font-mono text-xs font-extrabold text-[#d42672]">
-                          {amb.code}
-                        </span>
-                        <span className="rounded-full bg-[#5e27f7] px-2 py-0.5 text-[10px] font-bold text-white">
-                          {amb.commissionRate}%
-                        </span>
-                      </div>
-                      <p className="mt-1.5 line-clamp-1 text-xs font-bold text-[#14121a]">
-                        {amb.name}
-                      </p>
-                      <p className="mt-0.5 text-[11px] font-medium text-[#6f6d78]">{amb.segment}</p>
-                    </button>
-                  );
-                })}
+              <div className="flex justify-between text-xs font-bold text-slate-700 mb-1.5">
+                <span>Giá trị trung bình mỗi đơn bán lẻ</span>
+                <span className="text-[#5e27f7]">{formatVND(simOrderValue)}</span>
               </div>
+              <input
+                type="range"
+                min={200000}
+                max={3000000}
+                step={50000}
+                value={simOrderValue}
+                onChange={(e) => setSimOrderValue(Number(e.target.value))}
+                className="w-full accent-[#5e27f7]"
+              />
             </div>
 
-            {simMode === 'retail' ? (
-              <>
-                <div className="rounded-2xl border border-slate-300 bg-[#f7f7f9] p-4">
-                  <div className="flex items-baseline justify-between">
-                    <label
-                      htmlFor="sim-retail-range"
-                      className="text-xs font-extrabold uppercase tracking-wider text-[#3a3745]"
-                    >
-                      2. Giá trị giỏ hàng tạm tính
-                    </label>
-                    <span className="font-display text-lg font-extrabold text-[#5e27f7]">
-                      {formatVND(simRetailSubtotal)}
-                    </span>
-                  </div>
-                  <input
-                    id="sim-retail-range"
-                    type="range"
-                    min={150000}
-                    max={5000000}
-                    step={50000}
-                    value={simRetailSubtotal}
-                    onChange={(e) => setSimRetailSubtotal(Number(e.target.value))}
-                    className="mt-3 h-2.5 w-full cursor-pointer accent-[#5e27f7]"
-                  />
-
-                  {products.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-[#6f6d78]">
-                        Chọn nhanh sản phẩm:
-                      </span>
-                      {products.slice(0, 4).map((prod) => (
-                        <button
-                          key={prod.id}
-                          type="button"
-                          onClick={() => setSimRetailSubtotal(prod.price)}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-[#3a3745] shadow-sm transition hover:border-[#5e27f7] hover:text-[#5e27f7]"
-                        >
-                          {prod.name.split('(')[0].trim().slice(0, 24)} ({formatVND(prod.price)})
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-[#3a3745]">
-                    3. Chế độ ưu đãi áp dụng cho khách mua
-                  </label>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSimDiscountChoice('PARTNER')}
-                      className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3.5 py-2 text-xs font-bold transition ${
-                        simDiscountChoice === 'PARTNER'
-                          ? 'border-[#ff559d] bg-[#ff559d] text-white shadow-sm'
-                          : 'border-slate-300 bg-white text-[#14121a] hover:border-[#ff559d]'
-                      }`}
-                    >
-                      <Award className="h-3.5 w-3.5" />
-                      <span>
-                        Ưu đãi Mã Đại sứ (-{simAmbassador?.partnerDiscountRate ?? 5}%, tối đa 50k)
-                      </span>
-                    </button>
-
-                    {activeVouchers.map((v) => (
-                      <button
-                        key={v.code}
-                        type="button"
-                        onClick={() => setSimDiscountChoice(v.code)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3.5 py-2 text-xs font-bold transition ${
-                          simDiscountChoice === v.code
-                            ? 'border-[#5e27f7] bg-[#5e27f7] text-white shadow-sm'
-                            : 'border-slate-300 bg-white text-[#14121a] hover:border-[#5e27f7]'
-                        }`}
-                      >
-                        <Tag className="h-3.5 w-3.5" />
-                        <span>Voucher {v.code}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-slate-300 bg-[#f7f7f9] p-4">
-                  <div className="flex items-baseline justify-between">
-                    <label
-                      htmlFor="sim-gift-qty"
-                      className="text-xs font-extrabold uppercase tracking-wider text-[#3a3745]"
-                    >
-                      2. Số lượng Set Quà Sự kiện (Tối thiểu 5 hộp)
-                    </label>
-                    <span className="font-display text-lg font-extrabold text-[#ff559d]">
-                      {simGiftQty} hộp quà
-                    </span>
-                  </div>
-                  <input
-                    id="sim-gift-qty"
-                    type="range"
-                    min={5}
-                    max={120}
-                    step={5}
-                    value={simGiftQty}
-                    onChange={(e) => setSimGiftQty(Number(e.target.value))}
-                    className="mt-3 h-2.5 w-full cursor-pointer accent-[#ff559d]"
-                  />
-                </div>
-
-                <div className="rounded-2xl border border-slate-300 bg-[#f7f7f9] p-4">
-                  <div className="flex items-baseline justify-between">
-                    <label
-                      htmlFor="sim-gift-budget"
-                      className="text-xs font-extrabold uppercase tracking-wider text-[#3a3745]"
-                    >
-                      3. Ngân sách mục tiêu mỗi Set (Tối thiểu 150.000đ)
-                    </label>
-                    <span className="font-display text-lg font-extrabold text-[#5e27f7]">
-                      {formatVND(simGiftBudget)} / hộp
-                    </span>
-                  </div>
-                  <input
-                    id="sim-gift-budget"
-                    type="range"
-                    min={150000}
-                    max={2500000}
-                    step={50000}
-                    value={simGiftBudget}
-                    onChange={(e) => setSimGiftBudget(Number(e.target.value))}
-                    className="mt-3 h-2.5 w-full cursor-pointer accent-[#5e27f7]"
-                  />
-                </div>
+            <div>
+              <div className="flex justify-between text-xs font-bold text-slate-700 mb-1.5">
+                <span>Số đơn hoàn thành / tháng</span>
+                <span className="text-[#5e27f7]">{simOrderCount} đơn</span>
               </div>
-            )}
+              <input
+                type="range"
+                min={1}
+                max={60}
+                step={1}
+                value={simOrderCount}
+                onChange={(e) => setSimOrderCount(Number(e.target.value))}
+                className="w-full accent-[#5e27f7]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200">
+              <div>
+                <div className="flex justify-between text-xs font-bold text-slate-700 mb-1.5">
+                  <span>Số lượng Set Quà B2B (tối thiểu 5)</span>
+                  <span className="text-[#fa7921]">{simGiftQty} set</span>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  step={5}
+                  value={simGiftQty}
+                  onChange={(e) => setSimGiftQty(Number(e.target.value))}
+                  className="w-full accent-[#fa7921]"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-xs font-bold text-slate-700 mb-1.5">
+                  <span>Ngân sách / Set (tối thiểu 150k)</span>
+                  <span className="text-[#fa7921]">{formatVND(simGiftBudget)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={150000}
+                  max={1500000}
+                  step={50000}
+                  value={simGiftBudget}
+                  onChange={(e) => setSimGiftBudget(Number(e.target.value))}
+                  className="w-full accent-[#fa7921]"
+                />
+              </div>
+            </div>
           </div>
 
-          <div
-            className="flex flex-col justify-between rounded-3xl border-2 border-[#3d12c6] p-6 text-white shadow-xl lg:col-span-5"
-            style={{
-              background:
-                'radial-gradient(circle at 20% 15%, #3d12c6 0%, #1d0961 60%, #0d0b14 100%)',
-            }}
-          >
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-white/15 pb-3">
-                <div className="flex items-center gap-2">
-                  <Coins className="h-5 w-5 text-[#ffce2b]" />
-                  <span className="font-display text-base font-bold">
-                    Bảng Tách Dòng Tiền B2A2C
-                  </span>
-                </div>
-                {simAmbassador && (
-                  <span className="rounded-full bg-[#ff6bab]/25 px-2.5 py-0.5 font-mono text-xs font-bold text-[#fcd5e6] ring-1 ring-[#ff6bab]/45">
-                    {simAmbassador.code}
-                  </span>
-                )}
+          <div className="lg:col-span-5 rounded-2xl border-2 border-[#14121a] bg-[#14121a] p-6 text-white flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-white/75">
+                  Đại sứ: {activeSimAmb?.code ?? '—'}
+                </span>
+                <span className="rounded-full bg-[#ffce2b] px-2.5 py-0.5 text-[11px] font-extrabold text-[#14121a]">
+                  Hoa hồng {simResults.commRate}% • Ưu đãi -{simResults.discRate}%
+                </span>
               </div>
-
-              <div className="space-y-2.5 text-sm">
-                <div className="flex items-center justify-between text-slate-300">
-                  <span>Tổng giá trị đơn hàng:</span>
-                  <span className="font-bold text-white">
-                    {formatVND(simulationResult.grossAmount)}
-                  </span>
+              <div className="space-y-2 text-xs text-white/85 pt-2 border-t border-white/15">
+                <div className="flex justify-between">
+                  <span>Khách tiết kiệm mỗi đơn (tối đa {formatVND(maxPartnerCap)}):</span>
+                  <strong className="text-[#ff6bab]">-{formatVND(simResults.perOrderDiscount)}</strong>
                 </div>
-
-                <div className="flex items-center justify-between text-slate-300">
-                  <span>Khách hàng được giảm:</span>
-                  <span className="font-extrabold text-[#ffce2b]">
-                    -{formatVND(simulationResult.customerDiscount)}
-                  </span>
+                <div className="flex justify-between">
+                  <span>Hoa hồng bán lẻ ({simOrderCount} đơn thực thu):</span>
+                  <strong className="text-white">{formatVND(simResults.retailCommission)}</strong>
                 </div>
-
-                <p className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs leading-relaxed text-slate-200">
-                  {simulationResult.discountRuleNote}
-                </p>
-
-                <div className="flex items-center justify-between border-t border-white/15 pt-2.5">
-                  <span className="font-semibold text-slate-200">Tổng thanh toán thực thu:</span>
-                  <span className="font-display text-xl font-extrabold text-white">
-                    {formatVND(simulationResult.finalNetTotal)}
-                  </span>
+                <div className="flex justify-between">
+                  <span>Hoa hồng Set Quà B2B ({GIFT_SERVICE_COMMISSION_RATE}%):</span>
+                  <strong className="text-white">{formatVND(simResults.giftCommission)}</strong>
                 </div>
-              </div>
-
-              <div className="rounded-2xl border-2 border-[#ffce2b]/45 bg-white/10 p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#ffce2b]">
-                    Hoa hồng Đại sứ ({simulationResult.commissionRateUsed}%)
-                  </span>
-                  <span className="font-display text-2xl font-extrabold text-[#ffce2b]">
-                    +{formatVND(simulationResult.ambassadorCommission)}
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] font-medium text-white/80">
-                  {simulationResult.formulaNote}
-                </p>
               </div>
             </div>
 
-            {simAmbassador && (
-              <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => onSelectAmbassador(simAmbassador, true)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#ffce2b] px-4 py-2.5 text-xs font-extrabold text-[#14121a] transition hover:bg-[#ffe066]"
-                >
-                  <Store className="h-4 w-4" />
-                  <span>Mua qua {simAmbassador.code}</span>
-                </button>
+            <div className="rounded-xl bg-white/10 p-4 border border-white/15">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-white/75">
+                Tổng quỹ hoa hồng ước tính / tháng
+              </p>
+              <p className="mt-1 font-display text-3xl font-extrabold text-[#ffce2b]">
+                {formatVND(simResults.totalPayout)}
+              </p>
+            </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectAmbassador(simAmbassador, false);
-                    onNavigateTab('gift-service');
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/25"
-                >
-                  <Gift className="h-4 w-4 text-[#ff6bab]" />
-                  <span>Đặt Set Quà B2A</span>
-                </button>
-              </div>
-            )}
+            <div className="flex items-center gap-2 text-[11px] text-emerald-300">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>Tính trên giá trị thực thu sau giảm giá của đơn Hoàn thành</span>
+            </div>
           </div>
         </div>
       </section>
+
+      {/* ACTIVE VOUCHERS FROM DB */}
+      {vouchers.length > 0 && (
+        <section className="rounded-[24px] border-2 border-slate-300 bg-white p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <Tag className="h-5 w-5 text-[#5e27f7]" />
+            <span className="font-display text-sm font-bold text-[#14121a]">
+              Mã ưu đãi đang hoạt động trên hệ thống ({vouchers.filter((v) => v.active).length}):
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {vouchers
+              .filter((v) => v.active)
+              .map((v) => (
+                <span
+                  key={v.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-[#f7f7f9] px-3 py-1 text-xs font-bold text-[#14121a]"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="font-mono text-[#5e27f7]">{v.code}</span>
+                  <span className="text-slate-600 font-normal">({v.description})</span>
+                </span>
+              ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

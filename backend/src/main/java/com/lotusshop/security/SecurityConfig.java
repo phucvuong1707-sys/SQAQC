@@ -53,8 +53,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/vouchers").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/vouchers/validate").permitAll()
 
-                        // Ambassador public profile vs protected commission dashboard
+                        // Ambassador public profile & aggregated analytics vs protected commission dashboard/profile update
+                        .requestMatchers(HttpMethod.GET, "/api/ambassadors/analytics").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/ambassadors/*/dashboard").hasAnyRole("AMBASSADOR", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/ambassadors/*/profile").hasAnyRole("AMBASSADOR", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/ambassadors", "/api/ambassadors/*").permitAll()
 
                         // Custom Lotus Gift Set Service: anyone can request a quote; only Admin lists/updates all contracts

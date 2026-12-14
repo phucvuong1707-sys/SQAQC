@@ -5,6 +5,7 @@ import {
   AmbassadorDashboard,
   AuthTokenResponse,
   AuthUser,
+  B2AAnalytics,
   CreateGiftSetRequestPayload,
   CreateOrderPayload,
   DashboardSummary,
@@ -18,6 +19,7 @@ import {
   RegisterPayload,
   SeedResetResponse,
   SortOption,
+  UpdateAmbassadorProfilePayload,
   UserRole,
   Voucher,
   VoucherValidateResponse,
@@ -190,8 +192,22 @@ export const api = {
     return request<Ambassador[]>('/ambassadors');
   },
 
+  getB2AAnalytics(): Promise<B2AAnalytics> {
+    return request<B2AAnalytics>('/ambassadors/analytics');
+  },
+
   getAmbassadorDashboard(code: string): Promise<AmbassadorDashboard> {
     return request<AmbassadorDashboard>(`/ambassadors/${encodeURIComponent(code)}/dashboard`);
+  },
+
+  updateAmbassadorProfile(
+    code: string,
+    payload: UpdateAmbassadorProfilePayload
+  ): Promise<Ambassador> {
+    return request<Ambassador>(`/ambassadors/${encodeURIComponent(code)}/profile`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 
   getGiftRequests(): Promise<GiftSetRequest[]> {
