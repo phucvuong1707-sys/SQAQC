@@ -32,7 +32,7 @@ export const LOTUS_CATEGORIES: ProductCategory[] = [
 
 export type SortOption = 'default' | 'price_asc' | 'price_desc';
 
-export type OrderStatus = 'PENDING' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
 
 export type GiftRequestStatus = 'NEW' | 'QUOTED' | 'COMPLETED' | 'CANCELLED';
 
@@ -291,20 +291,16 @@ export interface DashboardSummary {
     totalOrders: number;
     lowStockCount: number;
     averageOrderValue: number;
+    totalProducts: number;
+    totalUsers: number;
+    totalCustomers: number;
+    totalAmbassadors: number;
+    activeAmbassadors: number;
+    totalGiftRequests: number;
     lowStockProducts: Product[];
     statusCounts: Record<OrderStatus, number>;
     dailyRevenue: DailyRevenuePoint[];
     categoryRevenue: CategoryRevenuePoint[];
-}
-
-export interface SeedResetResponse {
-    success: boolean;
-    message: string;
-    productsCount: number;
-    vouchersCount: number;
-    ordersCount: number;
-    ambassadorsCount?: number;
-    giftRequestsCount?: number;
 }
 
 export type UserRole = 'CUSTOMER' | 'AMBASSADOR' | 'ADMIN';

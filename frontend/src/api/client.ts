@@ -17,7 +17,6 @@ import {
   Product,
   ProductPayload,
   RegisterPayload,
-  SeedResetResponse,
   SortOption,
   UpdateAmbassadorProfilePayload,
   UserRole,
@@ -261,12 +260,88 @@ export const api = {
     });
   },
 
-  getDashboardSummary(): Promise<DashboardSummary> {
-    return request<DashboardSummary>('/dashboard/summary');
+  getAdminDashboard(): Promise<DashboardSummary> {
+    return request<DashboardSummary>('/admin/dashboard');
   },
 
-  getAdminAmbassadors(): Promise<AdminAmbassador[]> {
-    return request<AdminAmbassador[]>('/admin/ambassadors');
+  getAdminProducts(params?: {
+    search?: string;
+    category?: string;
+    stockStatus?: string;
+    sort?: SortOption;
+  }): Promise<Product[]> {
+    const sp = new URLSearchParams();
+    if (params?.search?.trim()) sp.set('search', params.search.trim());
+    if (params?.category && params.category !== 'ALL' && params.category !== 'Tất cả') {
+      sp.set('category', params.category);
+    }
+    if (params?.stockStatus && params.stockStatus !== 'ALL') {
+      sp.set('stockStatus', params.stockStatus);
+    }
+    if (params?.sort && params.sort !== 'default') sp.set('sort', params.sort);
+    const qs = sp.toString();
+    return request<Product[]>(`/admin/products${qs ? `?${qs}` : ''}`);
+  },
+
+  createAdminProduct(payload: ProductPayload): Promise<Product> {
+    return request<Product>('/admin/products', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminProduct(id: number, payload: ProductPayload): Promise<Product> {
+    return request<Product>(`/admin/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminProduct(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/admin/products/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getAdminOrders(params?: { status?: OrderStatus | 'ALL'; search?: string }): Promise<Order[]> {
+    const sp = new URLSearchParams();
+    if (params?.status && params.status !== 'ALL') sp.set('status', params.status);
+    if (params?.search?.trim()) sp.set('search', params.search.trim());
+    const qs = sp.toString();
+    return request<Order[]>(`/admin/orders${qs ? `?${qs}` : ''}`);
+  },
+
+  updateAdminOrderStatus(id: number, status: OrderStatus): Promise<Order> {
+    return request<Order>(`/admin/orders/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  getAdminGiftRequests(params?: {
+    status?: GiftRequestStatus | 'ALL';
+    search?: string;
+  }): Promise<GiftSetRequest[]> {
+    const sp = new URLSearchParams();
+    if (params?.status && params.status !== 'ALL') sp.set('status', params.status);
+    if (params?.search?.trim()) sp.set('search', params.search.trim());
+    const qs = sp.toString();
+    return request<GiftSetRequest[]>(`/admin/gift-requests${qs ? `?${qs}` : ''}`);
+  },
+
+  updateAdminGiftRequestStatus(id: number, status: GiftRequestStatus): Promise<GiftSetRequest> {
+    return request<GiftSetRequest>(`/admin/gift-requests/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  getAdminAmbassadors(params?: { active?: boolean; search?: string }): Promise<AdminAmbassador[]> {
+    const sp = new URLSearchParams();
+    if (typeof params?.active === 'boolean') sp.set('active', String(params.active));
+    if (params?.search?.trim()) sp.set('search', params.search.trim());
+    const qs = sp.toString();
+    return request<AdminAmbassador[]>(`/admin/ambassadors${qs ? `?${qs}` : ''}`);
   },
 
   updateAdminAmbassadorStatus(id: number, active: boolean): Promise<AdminAmbassador> {
@@ -310,12 +385,6 @@ export const api = {
     return request<AdminUser>(`/admin/users/${id}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role, ambassadorCode: ambassadorCode ?? null }),
-    });
-  },
-
-  resetSeedData(): Promise<SeedResetResponse> {
-    return request<SeedResetResponse>('/seed/reset', {
-      method: 'POST',
     });
   },
 };

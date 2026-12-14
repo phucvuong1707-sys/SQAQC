@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
+  Check,
   CheckCircle2,
   Eye,
   MapPin,
@@ -36,10 +37,19 @@ interface OrderManagementProps {
 const FILTER_OPTIONS: { value: OrderStatus | 'ALL'; label: string }[] = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'PENDING', label: 'Chờ xác nhận' },
+  { value: 'CONFIRMED', label: 'Đã xác nhận' },
   { value: 'SHIPPING', label: 'Đang giao hàng' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
   { value: 'CANCELLED', label: 'Đã hủy' },
 ];
+
+const NEXT_VALID_STATUSES: Record<OrderStatus, OrderStatus[]> = {
+  PENDING: ['CONFIRMED', 'SHIPPING', 'CANCELLED'],
+  CONFIRMED: ['SHIPPING', 'CANCELLED'],
+  SHIPPING: ['COMPLETED', 'CANCELLED'],
+  COMPLETED: [],
+  CANCELLED: [],
+};
 
 export const OrderManagement: React.FC<OrderManagementProps> = ({
   orders,
@@ -78,7 +88,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   const handleTransition = async (order: Order, nextStatus: OrderStatus) => {
     setUpdatingId(order.id);
     try {
-      const updated = await api.adminUpdateOrderStatus(order.id, nextStatus);
+      const updated = await api.updateAdminOrderStatus(order.id, nextStatus);
       await onChanged();
       setDetailOrder((prev) => (prev && prev.id === updated.id ? updated : prev));
       notify(
@@ -86,7 +96,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
         `Cập nhật ${updated.orderCode} → ${updated.statusLabel}`,
         nextStatus === 'CANCELLED'
           ? 'Đã hủy đơn và hoàn lại số lượng tồn kho cho sản phẩm.'
-          : undefined
+          : 'Trạng thái mới đã được lưu xuống cơ sở dữ liệu.'
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái';
@@ -95,6 +105,15 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       setUpdatingId(null);
       setCancelTarget(null);
     }
+  };
+
+  const handleSelectStatusChange = (order: Order, nextStatus: OrderStatus) => {
+    if (nextStatus === order.status) return;
+    if (nextStatus === 'CANCELLED') {
+      setCancelTarget(order);
+      return;
+    }
+    void handleTransition(order, nextStatus);
   };
 
   return (
@@ -107,7 +126,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
               Quản lý Đơn hàng &amp; Điều phối Vận chuyển
             </h2>
             <p className="mt-0.5 text-xs text-[#6f6d78]">
-              Luồng xử lý chuẩn: Chờ xác nhận → Đang giao hàng → Hoàn thành (hủy đơn tự động hoàn kho)
+              Luồng xử lý chuẩn: Chờ xác nhận → Đã xác nhận → Đang giao hàng → Hoàn thành (hủy đơn tự động hoàn kho)
             </p>
           </div>
 
@@ -248,7 +267,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => setDetailOrder(order)}
@@ -258,50 +277,61 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                             <span>Chi tiết</span>
                           </button>
 
+                          {NEXT_VALID_STATUSES[order.status].length > 0 && (
+                            <select
+                              aria-label={`Đổi trạng thái đơn ${order.orderCode}`}
+                              disabled={isBusy}
+                              value={order.status}
+                              onChange={(e) =>
+                                handleSelectStatusChange(order, e.target.value as OrderStatus)
+                              }
+                              className="rounded-lg border border-gray-200 bg-[#f7f7f9] px-2.5 py-1.5 text-xs font-medium text-[#14121a] outline-none transition hover:border-[#5e27f7] focus:border-[#5e27f7] focus:bg-white disabled:opacity-60"
+                            >
+                              <option value={order.status}>
+                                {ORDER_STATUS_META[order.status].label}
+                              </option>
+                              {NEXT_VALID_STATUSES[order.status].map((nextSt) => (
+                                <option key={nextSt} value={nextSt}>
+                                  → {ORDER_STATUS_META[nextSt].label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
                           {order.status === 'PENDING' && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleTransition(order, 'SHIPPING')}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#5e27f7] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#4c1ae1] disabled:opacity-60"
-                              >
-                                <Truck className="h-3.5 w-3.5" />
-                                <span>Giao hàng</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => setCancelTarget(order)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#fbc7de] bg-[#ffeef5] px-2.5 py-1.5 text-xs font-medium text-[#c81e68] transition hover:bg-[#ff559d] hover:text-white disabled:opacity-60"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                                <span>Hủy</span>
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleTransition(order, 'CONFIRMED')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#0b5cad] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#084788] disabled:opacity-60"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Xác nhận</span>
+                            </button>
+                          )}
+
+                          {order.status === 'CONFIRMED' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleTransition(order, 'SHIPPING')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#5e27f7] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#4c1ae1] disabled:opacity-60"
+                            >
+                              <Truck className="h-3.5 w-3.5" />
+                              <span>Giao hàng</span>
+                            </button>
                           )}
 
                           {order.status === 'SHIPPING' && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleTransition(order, 'COMPLETED')}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#231f31] disabled:opacity-60"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5 text-[#ffce2b]" />
-                                <span>Hoàn thành</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => setCancelTarget(order)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#fbc7de] bg-[#ffeef5] px-2.5 py-1.5 text-xs font-medium text-[#c81e68] transition hover:bg-[#ff559d] hover:text-white disabled:opacity-60"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                                <span>Hủy</span>
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleTransition(order, 'COMPLETED')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#231f31] disabled:opacity-60"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#ffce2b]" />
+                              <span>Hoàn thành</span>
+                            </button>
                           )}
                         </div>
                       </td>
@@ -484,11 +514,43 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                     <button
                       type="button"
                       disabled={updatingId === detailOrder.id}
+                      onClick={() => void handleTransition(detailOrder, 'CONFIRMED')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b5cad] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#084788]"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Xác nhận đơn</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updatingId === detailOrder.id}
                       onClick={() => void handleTransition(detailOrder, 'SHIPPING')}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#5e27f7] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#4c1ae1]"
                     >
                       <Truck className="h-3.5 w-3.5" />
                       <span>Chuyển sang Đang giao</span>
+                    </button>
+                  </>
+                )}
+
+                {detailOrder.status === 'CONFIRMED' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={updatingId === detailOrder.id}
+                      onClick={() => setCancelTarget(detailOrder)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#fbc7de] bg-[#ffeef5] px-4 py-2 text-xs font-semibold text-[#c81e68] transition hover:bg-[#ff559d] hover:text-white"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>Hủy đơn &amp; Hoàn kho</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updatingId === detailOrder.id}
+                      onClick={() => void handleTransition(detailOrder, 'SHIPPING')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#5e27f7] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#4c1ae1]"
+                    >
+                      <Truck className="h-3.5 w-3.5" />
+                      <span>Bàn giao Vận chuyển</span>
                     </button>
                   </>
                 )}

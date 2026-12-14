@@ -32,10 +32,15 @@ public class ProductService {
     }
 
     public List<ProductResponse> getProducts(String search, String category, String sort) {
+        return getAdminProducts(search, category, null, sort);
+    }
+
+    public List<ProductResponse> getAdminProducts(String search, String category, String stockStatus, String sort) {
         List<Product> products = productRepository.findAllByOrderByIdDesc();
 
         String normalizedCategory = category == null ? "" : category.trim();
         String normalizedSearch = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        String normalizedStock = stockStatus == null ? "" : stockStatus.trim().toUpperCase(Locale.ROOT);
         String normalizedSort = sort == null ? "default" : sort.trim().toLowerCase(Locale.ROOT);
 
         var stream = products.stream()
@@ -43,9 +48,16 @@ public class ProductService {
                         || normalizedCategory.equalsIgnoreCase("Tất cả")
                         || normalizedCategory.equalsIgnoreCase("all")
                         || p.getCategory().equalsIgnoreCase(normalizedCategory))
+                .filter(p -> switch (normalizedStock) {
+                    case "IN_STOCK" -> p.getStock() >= 5;
+                    case "LOW_STOCK" -> p.getStock() > 0 && p.getStock() < 5;
+                    case "OUT_OF_STOCK" -> p.getStock() == 0;
+                    default -> true;
+                })
                 .filter(p -> normalizedSearch.isEmpty()
                         || p.getName().toLowerCase(Locale.ROOT).contains(normalizedSearch)
-                        || p.getCategory().toLowerCase(Locale.ROOT).contains(normalizedSearch));
+                        || p.getCategory().toLowerCase(Locale.ROOT).contains(normalizedSearch)
+                        || (p.getDescription() != null && p.getDescription().toLowerCase(Locale.ROOT).contains(normalizedSearch)));
 
         if ("price_asc".equals(normalizedSort)) {
             stream = stream.sorted(Comparator.comparing(Product::getPrice));
@@ -88,6 +100,13 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateProduct(Long id, ProductUpdateRequest request) {
+        if (request.price() == null || request.price().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("Giá bán sản phẩm phải lớn hơn 0");
+        }
+        if (request.stock() == null || request.stock() < 0) {
+            throw new BusinessException("Số lượng tồn kho không được âm");
+        }
+
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
 

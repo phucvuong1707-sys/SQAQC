@@ -273,7 +273,7 @@ public class AmbassadorService {
         for (Order order : orders) {
             if (order.getStatus() == OrderStatus.COMPLETED) completedOrders++;
             else if (order.getStatus() == OrderStatus.SHIPPING) shippingOrders++;
-            else if (order.getStatus() == OrderStatus.PENDING) pendingOrders++;
+            else if (order.getStatus() == OrderStatus.PENDING || order.getStatus() == OrderStatus.CONFIRMED) pendingOrders++;
             else if (order.getStatus() == OrderStatus.CANCELLED) cancelledOrders++;
 
             boolean isB2a = order.getAmbassadorCode() != null && !order.getAmbassadorCode().isBlank();

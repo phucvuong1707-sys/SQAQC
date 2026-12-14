@@ -82,13 +82,15 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
   const totalRevenue = summary?.totalCompletedRevenue ?? 0;
   const totalOrders = summary?.totalOrders ?? orders.length;
   const lowStockProducts = useMemo(
-    () => summary?.lowStockProducts ?? products.filter((p) => p.stock <= 10),
+    () => summary?.lowStockProducts ?? products.filter((p) => p.stock < 5),
     [products, summary]
   );
   const completedOrders =
     summary?.statusCounts?.COMPLETED ?? orders.filter((o) => o.status === 'COMPLETED').length;
   const shippingOrders =
     summary?.statusCounts?.SHIPPING ?? orders.filter((o) => o.status === 'SHIPPING').length;
+  const confirmedOrders =
+    summary?.statusCounts?.CONFIRMED ?? orders.filter((o) => o.status === 'CONFIRMED').length;
   const pendingOrders =
     summary?.statusCounts?.PENDING ?? orders.filter((o) => o.status === 'PENDING').length;
   const activeUsersCount = users.filter((u) => u.active).length;
@@ -149,13 +151,19 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
         rightText: `${shippingOrders} đơn`,
       },
       {
+        id: 'confirmed',
+        label: 'Đã xác nhận',
+        percent: totalOrders > 0 ? Math.round((confirmedOrders / total) * 100) : 0,
+        rightText: `${confirmedOrders} đơn`,
+      },
+      {
         id: 'pending',
         label: 'Chờ xác nhận',
         percent: totalOrders > 0 ? Math.round((pendingOrders / total) * 100) : 0,
         rightText: `${pendingOrders} đơn`,
       },
     ];
-  }, [completedOrders, pendingOrders, shippingOrders, totalOrders]);
+  }, [completedOrders, confirmedOrders, pendingOrders, shippingOrders, totalOrders]);
 
   const highlightSlides: HighlightSlideItem[] = useMemo(
     () => [

@@ -4,10 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lotusshop.config.DataSeeder;
 import com.lotusshop.model.Ambassador;
 import com.lotusshop.model.AppUser;
+import com.lotusshop.model.GiftSetRequest;
 import com.lotusshop.model.Order;
 import com.lotusshop.model.Product;
 import com.lotusshop.repository.AmbassadorRepository;
 import com.lotusshop.repository.AppUserRepository;
+import com.lotusshop.repository.GiftSetRequestRepository;
 import com.lotusshop.repository.OrderRepository;
 import com.lotusshop.repository.ProductRepository;
 import com.lotusshop.security.JwtService;
@@ -65,6 +67,9 @@ class AccessControlSecurityTest {
 
     @Autowired
     private AppUserRepository appUserRepository;
+
+    @Autowired
+    private GiftSetRequestRepository giftSetRequestRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -338,5 +343,156 @@ class AccessControlSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("KOC Thảo Liên – Thiền Trà & Sống Xanh"))
                 .andExpect(jsonPath("$.bio").value("Cập nhật hồ sơ trực tiếp từ DB cho KOC Thảo Liên."));
+    }
+
+    @Test
+    void tcAc16_unifiedAdminEndpointsEnforce401And403AndPersistProductsAndDashboardToDb() throws Exception {
+        // Guest -> 401 on unified /api/admin/* endpoints
+        mockMvc.perform(get("/api/admin/dashboard")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/admin/products")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/admin/orders")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/admin/gift-requests")).andExpect(status().isUnauthorized());
+
+        // Customer & Ambassador -> 403 Forbidden
+        mockMvc.perform(get("/api/admin/dashboard").header(HttpHeaders.AUTHORIZATION, customerAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/products").header(HttpHeaders.AUTHORIZATION, ambassadorLotustLifeToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/orders").header(HttpHeaders.AUTHORIZATION, customerAToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/gift-requests").header(HttpHeaders.AUTHORIZATION, ambassadorLotustLifeToken))
+                .andExpect(status().isForbidden());
+
+        // Admin reads live DB Dashboard KPIs
+        mockMvc.perform(get("/api/admin/dashboard").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCompletedRevenue").value(2710000))
+                .andExpect(jsonPath("$.totalOrders").value(4))
+                .andExpect(jsonPath("$.totalProducts").value(8))
+                .andExpect(jsonPath("$.totalUsers").value(6))
+                .andExpect(jsonPath("$.totalCustomers").value(2))
+                .andExpect(jsonPath("$.totalAmbassadors").value(3))
+                .andExpect(jsonPath("$.activeAmbassadors").value(3))
+                .andExpect(jsonPath("$.totalGiftRequests").value(2));
+
+        // Admin CRUD on /api/admin/products persists to DB
+        String createBody = objectMapper.writeValueAsString(Map.of(
+                "name", "Trà Liên Tâm Đặc Biệt Test DB",
+                "category", "Trà & Dưỡng sinh",
+                "price", 380000,
+                "stock", 25,
+                "imageUrl", "",
+                "description", "Lưu thực tế xuống DB qua /api/admin/products"
+        ));
+        var createRes = mockMvc.perform(post("/api/admin/products")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Trà Liên Tâm Đặc Biệt Test DB"))
+                .andReturn();
+        Long createdId = objectMapper.readTree(createRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Confirm persisted on subsequent GET /api/admin/products and /api/admin/dashboard
+        mockMvc.perform(get("/api/admin/products")
+                        .param("search", "Test DB")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(createdId));
+
+        mockMvc.perform(get("/api/admin/dashboard").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalProducts").value(9));
+
+        // Update product & verify DB persistence
+        String updateBody = objectMapper.writeValueAsString(Map.of(
+                "name", "Trà Liên Tâm Đặc Biệt (Đã Sửa)",
+                "category", "Trà & Dưỡng sinh",
+                "price", 420000,
+                "stock", 3,
+                "imageUrl", "",
+                "description", "Cập nhật giá và tồn kho"
+        ));
+        mockMvc.perform(put("/api/admin/products/" + createdId)
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.price").value(420000))
+                .andExpect(jsonPath("$.stock").value(3));
+
+        // Delete product & verify removed from DB
+        mockMvc.perform(delete("/api/admin/products/" + createdId)
+                        .header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(true));
+
+        mockMvc.perform(get("/api/admin/products").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(8));
+    }
+
+    @Test
+    void tcAc17_adminOrdersFullConfirmedLifecycleAndGiftRequestsPersistToDb() throws Exception {
+        Order ord1003 = orderRepository.findAll().stream()
+                .filter(o -> "ORD-1003".equals(o.getOrderCode()))
+                .findFirst()
+                .orElseThrow();
+
+        // PENDING -> CONFIRMED -> SHIPPING -> COMPLETED via /api/admin/orders/{id}/status
+        mockMvc.perform(patch("/api/admin/orders/" + ord1003.getId() + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.statusLabel").value("Đã xác nhận"));
+
+        mockMvc.perform(get("/api/admin/orders")
+                        .param("status", "CONFIRMED")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].orderCode").value("ORD-1003"));
+
+        mockMvc.perform(patch("/api/admin/orders/" + ord1003.getId() + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"SHIPPING\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SHIPPING"));
+
+        mockMvc.perform(patch("/api/admin/orders/" + ord1003.getId() + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        // Dashboard completed revenue increases by ORD-1003 finalTotal (2,710,000 + 1,760,000 = 4,470,000)
+        mockMvc.perform(get("/api/admin/dashboard").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCompletedRevenue").value(4470000))
+                .andExpect(jsonPath("$.statusCounts.COMPLETED").value(2));
+
+        // Admin Gift Requests update persists to DB
+        GiftSetRequest g2001 = giftSetRequestRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(g -> "GIFT-2001".equals(g.getRequestCode()))
+                .findFirst()
+                .orElseThrow();
+
+        mockMvc.perform(patch("/api/admin/gift-requests/" + g2001.getId() + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        mockMvc.perform(get("/api/admin/gift-requests")
+                        .param("status", "COMPLETED")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
     }
 }
