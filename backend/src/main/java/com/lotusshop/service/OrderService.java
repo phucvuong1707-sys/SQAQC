@@ -68,10 +68,22 @@ public class OrderService {
     }
 
     public List<OrderResponse> getAllOrders(OrderStatus status) {
+        return getAllOrders(status, null);
+    }
+
+    public List<OrderResponse> getAllOrders(OrderStatus status, String search) {
         List<Order> orders = (status == null)
                 ? orderRepository.findAllByOrderByCreatedAtDesc()
                 : orderRepository.findByStatusOrderByCreatedAtDesc(status);
-        return orders.stream().map(OrderResponse::from).toList();
+        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        return orders.stream()
+                .filter(o -> q.isEmpty()
+                        || o.getOrderCode().toLowerCase(Locale.ROOT).contains(q)
+                        || o.getCustomerName().toLowerCase(Locale.ROOT).contains(q)
+                        || o.getCustomerPhone().toLowerCase(Locale.ROOT).contains(q)
+                        || (o.getAmbassadorCode() != null && o.getAmbassadorCode().toLowerCase(Locale.ROOT).contains(q)))
+                .map(OrderResponse::from)
+                .toList();
     }
 
     // [FIX SQA-BUG-04] Fail-closed lookup (McCabe V(G) = 1); invalid/blank/special-char phones throw 400
@@ -251,8 +263,13 @@ public class OrderService {
         }
 
         boolean validTransition = switch (current) {
-            case PENDING -> targetStatus == OrderStatus.SHIPPING || targetStatus == OrderStatus.CANCELLED;
-            case SHIPPING -> targetStatus == OrderStatus.COMPLETED || targetStatus == OrderStatus.CANCELLED;
+            case PENDING -> targetStatus == OrderStatus.CONFIRMED
+                    || targetStatus == OrderStatus.SHIPPING
+                    || targetStatus == OrderStatus.CANCELLED;
+            case CONFIRMED -> targetStatus == OrderStatus.SHIPPING
+                    || targetStatus == OrderStatus.CANCELLED;
+            case SHIPPING -> targetStatus == OrderStatus.COMPLETED
+                    || targetStatus == OrderStatus.CANCELLED;
             case COMPLETED, CANCELLED -> false;
         };
 

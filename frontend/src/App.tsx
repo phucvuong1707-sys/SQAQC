@@ -178,33 +178,40 @@ export function App() {
       const activeUser = userOverride !== undefined ? userOverride : currentUser;
       try {
         setBackendError(null);
-        const [productsData, vouchersData, ambassadorsData] = await Promise.all([
-          api.getProducts(),
-          api.getVouchers(),
-          api.getAmbassadors(),
-        ]);
-        setProducts(productsData);
-        setVouchers(vouchersData);
-        setAmbassadors(ambassadorsData);
-        setSelectedAmbassador((prev) =>
-          prev ? ambassadorsData.find((a) => a.code === prev.code) ?? null : null
-        );
-
         if (activeUser?.role === 'ADMIN') {
-          const [ordersData, giftData, summaryData, adminAmbData, adminUsersData] =
-            await Promise.all([
-              api.getOrders(),
-              api.getGiftRequests(),
-              api.getDashboardSummary(),
-              api.getAdminAmbassadors(),
-              api.getAdminUsers(),
-            ]);
+          const [
+            adminProductsData,
+            ordersData,
+            giftData,
+            summaryData,
+            adminAmbData,
+            adminUsersData,
+          ] = await Promise.all([
+            api.getAdminProducts(),
+            api.getAdminOrders(),
+            api.getAdminGiftRequests(),
+            api.getAdminDashboard(),
+            api.getAdminAmbassadors(),
+            api.getAdminUsers(),
+          ]);
+          setProducts(adminProductsData);
           setOrders(ordersData);
           setGiftRequests(giftData);
           setSummary(summaryData);
           setAdminAmbassadors(adminAmbData);
           setAdminUsers(adminUsersData);
         } else {
+          const [productsData, vouchersData, ambassadorsData] = await Promise.all([
+            api.getProducts(),
+            api.getVouchers(),
+            api.getAmbassadors(),
+          ]);
+          setProducts(productsData);
+          setVouchers(vouchersData);
+          setAmbassadors(ambassadorsData);
+          setSelectedAmbassador((prev) =>
+            prev ? ambassadorsData.find((a) => a.code === prev.code) ?? null : null
+          );
           setOrders([]);
           setGiftRequests([]);
           setSummary(null);

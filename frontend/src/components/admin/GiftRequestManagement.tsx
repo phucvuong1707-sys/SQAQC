@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, FileText, Gift, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, FileText, Gift, Search, XCircle } from 'lucide-react';
 import { api } from '../../api/client';
 import { GiftRequestStatus, GiftSetRequest } from '../../types';
 import { formatDateTime, formatVND, GIFT_STATUS_META } from '../../utils/format';
@@ -31,20 +31,43 @@ export const GiftRequestManagement: React.FC<GiftRequestManagementProps> = ({
   notify,
 }) => {
   const [statusFilter, setStatusFilter] = useState<GiftRequestStatus | 'ALL'>('ALL');
+  const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [cancelTarget, setCancelTarget] = useState<GiftSetRequest | null>(null);
 
+  const countsByStatus = useMemo(() => {
+    const map: Record<string, number> = { ALL: giftRequests.length };
+    for (const g of giftRequests) {
+      map[g.status] = (map[g.status] ?? 0) + 1;
+    }
+    return map;
+  }, [giftRequests]);
+
   const filtered = useMemo(() => {
-    if (statusFilter === 'ALL') return giftRequests;
-    return giftRequests.filter((g) => g.status === statusFilter);
-  }, [giftRequests, statusFilter]);
+    const q = search.trim().toLowerCase();
+    return giftRequests.filter((g) => {
+      if (statusFilter !== 'ALL' && g.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        g.requestCode.toLowerCase().includes(q) ||
+        g.requesterName.toLowerCase().includes(q) ||
+        g.requesterPhone.toLowerCase().includes(q) ||
+        (g.organizationName ?? '').toLowerCase().includes(q) ||
+        (g.ambassadorCode ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [giftRequests, statusFilter, search]);
 
   const handleStatusChange = async (req: GiftSetRequest, status: GiftRequestStatus) => {
     setUpdatingId(req.id);
     try {
-      const updated = await api.updateGiftRequestStatus(req.id, status);
+      const updated = await api.updateAdminGiftRequestStatus(req.id, status);
       await onChanged();
-      notify('success', `Đã cập nhật ${updated.requestCode}`, `Trạng thái: ${updated.statusLabel}`);
+      notify(
+        'success',
+        `Đã cập nhật ${updated.requestCode}`,
+        `Trạng thái mới: ${updated.statusLabel} (đã lưu xuống cơ sở dữ liệu)`
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái';
       notify('error', 'Cập nhật thất bại', msg);
@@ -57,28 +80,51 @@ export const GiftRequestManagement: React.FC<GiftRequestManagementProps> = ({
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_2px_10px_rgba(20,18,26,0.03)]">
-        <h2 className="font-display text-base font-semibold text-[#14121a]">
-          Quản lý Dự án Set Quà Sen Thiết Kế Riêng (B2A2C)
-        </h2>
-        <p className="mt-0.5 text-xs text-[#6f6d78]">
-          Điều phối báo giá, dựng mẫu khắc logo và nghiệm thu hợp đồng quà tặng cho CLB, Khoa/Viện &amp; Doanh nghiệp.
-        </p>
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div>
+            <h2 className="font-display text-base font-semibold text-[#14121a]">
+              Quản lý Dự án Set Quà Sen Thiết Kế Riêng (B2A2C)
+            </h2>
+            <p className="mt-0.5 text-xs text-[#6f6d78]">
+              Điều phối báo giá, dựng mẫu khắc logo và nghiệm thu hợp đồng quà tặng cho CLB, Khoa/Viện &amp; Doanh nghiệp.
+            </p>
+          </div>
+
+          <div className="relative w-full lg:w-72">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm mã dự án, đơn vị, SĐT, Đại sứ..."
+              className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] py-2.5 pl-10 pr-3.5 text-sm text-[#14121a] placeholder-[#9e9ca8] outline-none transition focus:border-[#5e27f7] focus:bg-white"
+            />
+          </div>
+        </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
           {GIFT_FILTERS.map((opt) => {
             const active = statusFilter === opt.value;
+            const count = countsByStatus[opt.value] ?? 0;
             return (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => setStatusFilter(opt.value)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                   active
                     ? 'bg-[#111827] text-white shadow-sm'
                     : 'border border-gray-200 bg-[#f7f7f9] text-[#3a3745] hover:border-[#5e27f7] hover:text-[#5e27f7]'
                 }`}
               >
-                {opt.label}
+                <span>{opt.label}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    active ? 'bg-[#ffce2b] text-[#111827]' : 'bg-white text-[#6f6d78]'
+                  }`}
+                >
+                  {count}
+                </span>
               </button>
             );
           })}

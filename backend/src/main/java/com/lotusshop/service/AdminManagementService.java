@@ -48,7 +48,19 @@ public class AdminManagementService {
     }
 
     public List<AdminAmbassadorResponse> getAllAmbassadorsWithMetrics() {
+        return getAllAmbassadorsWithMetrics(null, null);
+    }
+
+    public List<AdminAmbassadorResponse> getAllAmbassadorsWithMetrics(Boolean activeFilter, String search) {
+        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         return ambassadorRepository.findAllByOrderByCodeAsc().stream()
+                .filter(a -> activeFilter == null || a.isActive() == activeFilter)
+                .filter(a -> q.isEmpty()
+                        || a.getCode().toLowerCase(Locale.ROOT).contains(q)
+                        || a.getName().toLowerCase(Locale.ROOT).contains(q)
+                        || a.getSegment().toLowerCase(Locale.ROOT).contains(q)
+                        || a.getEmail().toLowerCase(Locale.ROOT).contains(q)
+                        || a.getPhone().toLowerCase(Locale.ROOT).contains(q))
                 .map(this::toAdminAmbassadorResponse)
                 .toList();
     }

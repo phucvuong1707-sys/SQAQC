@@ -4,9 +4,15 @@ import com.lotusshop.dto.DashboardSummaryResponse;
 import com.lotusshop.dto.DashboardSummaryResponse.CategoryRevenuePoint;
 import com.lotusshop.dto.DashboardSummaryResponse.DailyRevenuePoint;
 import com.lotusshop.dto.ProductResponse;
+import com.lotusshop.model.Ambassador;
+import com.lotusshop.model.AppUser;
 import com.lotusshop.model.Order;
 import com.lotusshop.model.OrderItem;
 import com.lotusshop.model.OrderStatus;
+import com.lotusshop.model.UserRole;
+import com.lotusshop.repository.AmbassadorRepository;
+import com.lotusshop.repository.AppUserRepository;
+import com.lotusshop.repository.GiftSetRequestRepository;
 import com.lotusshop.repository.OrderRepository;
 import com.lotusshop.repository.ProductRepository;
 import org.springframework.stereotype.Service;
@@ -29,10 +35,22 @@ public class DashboardService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
+    private final AppUserRepository appUserRepository;
+    private final AmbassadorRepository ambassadorRepository;
+    private final GiftSetRequestRepository giftSetRequestRepository;
 
-    public DashboardService(OrderRepository orderRepository, ProductRepository productRepository) {
+    public DashboardService(
+            OrderRepository orderRepository,
+            ProductRepository productRepository,
+            AppUserRepository appUserRepository,
+            AmbassadorRepository ambassadorRepository,
+            GiftSetRequestRepository giftSetRequestRepository
+    ) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
+        this.appUserRepository = appUserRepository;
+        this.ambassadorRepository = ambassadorRepository;
+        this.giftSetRequestRepository = giftSetRequestRepository;
     }
 
     public DashboardSummaryResponse getSummary() {
@@ -67,11 +85,26 @@ public class DashboardService {
         List<DailyRevenuePoint> dailyRevenue = buildDailyRevenue(allOrders);
         List<CategoryRevenuePoint> categoryRevenue = buildCategoryRevenue(allOrders);
 
+        long totalProducts = productRepository.count();
+        List<AppUser> allUsers = appUserRepository.findAll();
+        long totalUsers = allUsers.size();
+        long totalCustomers = allUsers.stream().filter(u -> u.getRole() == UserRole.CUSTOMER).count();
+        List<Ambassador> allAmbassadors = ambassadorRepository.findAll();
+        long totalAmbassadors = allAmbassadors.size();
+        long activeAmbassadors = allAmbassadors.stream().filter(Ambassador::isActive).count();
+        long totalGiftRequests = giftSetRequestRepository.count();
+
         return new DashboardSummaryResponse(
                 totalCompletedRevenue,
                 allOrders.size(),
                 lowStockProducts.size(),
                 averageOrderValue,
+                totalProducts,
+                totalUsers,
+                totalCustomers,
+                totalAmbassadors,
+                activeAmbassadors,
+                totalGiftRequests,
                 lowStockProducts,
                 statusCounts,
                 dailyRevenue,

@@ -32,6 +32,11 @@ export const ORDER_STATUS_META: Record<
     badgeClass: 'bg-[#fff8db] text-[#8a6100] ring-1 ring-inset ring-[#f3dc84]',
     dotClass: 'bg-[#f5b400]',
   },
+  CONFIRMED: {
+    label: 'Đã xác nhận',
+    badgeClass: 'bg-[#e8f4ff] text-[#0b5cad] ring-1 ring-inset ring-[#b8dcff]',
+    dotClass: 'bg-[#1d7dfa]',
+  },
   SHIPPING: {
     label: 'Đang giao hàng',
     badgeClass: 'bg-[#eef0ff] text-[#4535c8] ring-1 ring-inset ring-[#cdd2fd]',

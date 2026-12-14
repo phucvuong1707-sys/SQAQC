@@ -83,6 +83,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const profileRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -156,7 +157,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const activeNav = navItems.find((item) => item.id === activeTab) ?? navItems[0];
 
   const handleManualRefresh = async () => {
-    await onDataChanged();
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await onDataChanged();
+      notify('info', 'Đã làm mới dữ liệu', 'Tất cả số liệu quản trị đã được đồng bộ từ cơ sở dữ liệu.');
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -223,8 +231,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
             </div>
 
-            {/* Right: Admin Account Dropdown + Mobile Menu Toggle */}
+            {/* Right: Compact Refresh + Admin Account Dropdown + Mobile Menu Toggle */}
             <div className="flex shrink-0 flex-nowrap items-center gap-2 whitespace-nowrap">
+              <button
+                type="button"
+                disabled={refreshing || loading}
+                onClick={() => void handleManualRefresh()}
+                title="Làm mới dữ liệu thực từ cơ sở dữ liệu"
+                aria-label="Làm mới dữ liệu quản trị"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-[#374151] shadow-sm transition hover:border-[#7C3AED]/60 hover:text-[#7C3AED] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${refreshing || loading ? 'animate-spin text-[#7C3AED]' : ''}`} />
+              </button>
+
               {/* Admin Profile Dropdown */}
               <div className="relative shrink-0" ref={profileRef}>
                 <button

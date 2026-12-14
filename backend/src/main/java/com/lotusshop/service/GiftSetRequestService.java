@@ -38,7 +38,19 @@ public class GiftSetRequestService {
     }
 
     public List<GiftSetRequestResponse> getAllRequests() {
+        return getRequests(null, null);
+    }
+
+    public List<GiftSetRequestResponse> getRequests(GiftRequestStatus status, String search) {
+        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         return giftSetRequestRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(g -> status == null || g.getStatus() == status)
+                .filter(g -> q.isEmpty()
+                        || g.getRequestCode().toLowerCase(Locale.ROOT).contains(q)
+                        || g.getRequesterName().toLowerCase(Locale.ROOT).contains(q)
+                        || g.getRequesterPhone().toLowerCase(Locale.ROOT).contains(q)
+                        || (g.getOrganizationName() != null && g.getOrganizationName().toLowerCase(Locale.ROOT).contains(q))
+                        || (g.getAmbassadorCode() != null && g.getAmbassadorCode().toLowerCase(Locale.ROOT).contains(q)))
                 .map(GiftSetRequestResponse::from)
                 .toList();
     }
@@ -102,9 +114,25 @@ public class GiftSetRequestService {
     public GiftSetRequestResponse updateStatus(Long id, GiftRequestStatus status) {
         GiftSetRequest entity = giftSetRequestRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy yêu cầu set quà ID: " + id));
+        GiftRequestStatus current = entity.getStatus();
+        if (current == status) {
+            throw new BusinessException("Yêu cầu set quà đã ở trạng thái " + status.getLabel());
+        }
+        boolean validTransition = switch (current) {
+            case NEW -> status == GiftRequestStatus.QUOTED
+                    || status == GiftRequestStatus.COMPLETED
+                    || status == GiftRequestStatus.CANCELLED;
+            case QUOTED -> status == GiftRequestStatus.COMPLETED
+                    || status == GiftRequestStatus.CANCELLED;
+            case COMPLETED, CANCELLED -> false;
+        };
+        if (!validTransition) {
+            throw new BusinessException("Không thể chuyển trạng thái yêu cầu set quà từ \""
+                    + current.getLabel() + "\" sang \"" + status.getLabel() + "\"");
+        }
         entity.setStatus(status);
         GiftSetRequest saved = giftSetRequestRepository.save(entity);
-        log.info("[AUDIT-GIFT-STATUS] Updated {} to {}", saved.getRequestCode(), status);
+        log.info("[AUDIT-GIFT-STATUS] Updated {} from {} to {}", saved.getRequestCode(), current, status);
         return GiftSetRequestResponse.from(saved);
     }
 

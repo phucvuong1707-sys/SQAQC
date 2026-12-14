@@ -81,10 +81,10 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
     setSaving(true);
     try {
       if (modalMode === 'create') {
-        const created = await api.createProduct(payload);
+        const created = await api.createAdminProduct(payload);
         notify('success', 'Đã thêm sản phẩm mới', created.name);
       } else if (editingProduct) {
-        const updated = await api.updateProduct(editingProduct.id, payload);
+        const updated = await api.updateAdminProduct(editingProduct.id, payload);
         notify('success', 'Đã cập nhật sản phẩm', updated.name);
       }
       setModalOpen(false);
@@ -101,7 +101,7 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await api.deleteProduct(deleteTarget.id);
+      await api.deleteAdminProduct(deleteTarget.id);
       notify('success', 'Đã xóa sản phẩm', deleteTarget.name);
       setDeleteTarget(null);
       await onChanged();

@@ -147,6 +147,7 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
   const insights = useMemo(() => {
     const statusCounts: Record<OrderStatus, number> = {
       PENDING: 0,
+      CONFIRMED: 0,
       SHIPPING: 0,
       COMPLETED: 0,
       CANCELLED: 0,
@@ -249,6 +250,12 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
         label: 'Đang vận chuyển',
         percent: insights.totalOrders > 0 ? Math.round((insights.statusCounts.SHIPPING / total) * 100) : 0,
         rightText: `${insights.statusCounts.SHIPPING} đơn`,
+      },
+      {
+        id: 'confirmed',
+        label: 'Đã xác nhận',
+        percent: insights.totalOrders > 0 ? Math.round((insights.statusCounts.CONFIRMED / total) * 100) : 0,
+        rightText: `${insights.statusCounts.CONFIRMED} đơn`,
       },
       {
         id: 'pending',
@@ -546,6 +553,7 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
             tabs={[
               { id: 'ALL', label: 'Tất cả', count: myOrders.length },
               { id: 'PENDING', label: 'Chờ xác nhận', count: insights.statusCounts.PENDING },
+              { id: 'CONFIRMED', label: 'Đã xác nhận', count: insights.statusCounts.CONFIRMED },
               { id: 'SHIPPING', label: 'Đang giao', count: insights.statusCounts.SHIPPING },
               { id: 'COMPLETED', label: 'Hoàn thành', count: insights.statusCounts.COMPLETED },
               { id: 'CANCELLED', label: 'Đã hủy', count: insights.statusCounts.CANCELLED },

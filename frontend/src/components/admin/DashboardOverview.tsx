@@ -71,9 +71,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   );
   const maxCategoryValue = Math.max(1, ...summary.categoryRevenue.map((c) => c.revenue));
 
-  const statusOrder: OrderStatus[] = ['PENDING', 'SHIPPING', 'COMPLETED', 'CANCELLED'];
-  const activeAmbassadorsCount = ambassadors.filter((a) => a.active).length;
-  const customerUsersCount = users.filter((u) => u.role === 'CUSTOMER').length;
+  const statusOrder: OrderStatus[] = ['PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED'];
+  const totalProductsCount = summary.totalProducts ?? products.length;
+  const totalUsersCount = summary.totalUsers ?? users.length;
+  const totalAmbassadorsCount = summary.totalAmbassadors ?? ambassadors.length;
+  const activeAmbassadorsCount =
+    summary.activeAmbassadors ?? ambassadors.filter((a) => a.active).length;
+  const customerUsersCount =
+    summary.totalCustomers ?? users.filter((u) => u.role === 'CUSTOMER').length;
   const recentOrders = orders.slice(0, 5);
 
   return (
@@ -111,7 +116,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {summary.totalOrders}
           </p>
           <p className="mt-2 text-xs text-[#6f6d78]">
-            <span className="font-medium text-[#8a6100]">{summary.statusCounts.PENDING ?? 0} chờ xác nhận</span> •{' '}
+            <span className="font-medium text-[#8a6100]">{summary.statusCounts.PENDING ?? 0} chờ</span> •{' '}
+            <span className="font-medium text-[#0b5cad]">{summary.statusCounts.CONFIRMED ?? 0} xác nhận</span> •{' '}
             <span className="font-medium text-[#5e27f7]">{summary.statusCounts.SHIPPING ?? 0} đang giao</span>
           </p>
         </button>
@@ -128,7 +134,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </span>
           </div>
           <p className="mt-3 font-display text-3xl font-semibold tracking-[-0.8px] text-[#14121a]">
-            {products.length}
+            {totalProductsCount}
           </p>
           <p className="mt-2 flex items-center gap-1.5 text-xs">
             {summary.lowStockCount > 0 ? (
@@ -173,7 +179,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </button>
           </div>
           <p className="mt-2 text-xs text-[#6f6d78]">
-            Tổng {users.length} tài khoản • {ambassadors.length} đối tác B2A2C
+            Tổng {totalUsersCount} tài khoản • {totalAmbassadorsCount} đối tác B2A2C
           </p>
         </div>
       </section>
@@ -336,14 +342,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               Quản lý đơn →
             </button>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {statusOrder.map((st) => {
               const meta = ORDER_STATUS_META[st];
               const count = summary.statusCounts[st] ?? 0;
               return (
                 <div
                   key={st}
-                  className="flex items-center justify-between rounded-xl border border-gray-200/80 bg-[#f7f7f9] px-3.5 py-3"
+                  className="flex items-center justify-between rounded-xl border border-gray-200/80 bg-[#f7f7f9] px-3.5 py-2.5"
                 >
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}

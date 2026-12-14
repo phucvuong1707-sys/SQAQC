@@ -2,24 +2,43 @@ package com.lotusshop.controller;
 
 import com.lotusshop.dto.AdminAmbassadorResponse;
 import com.lotusshop.dto.AdminUserResponse;
+import com.lotusshop.dto.DashboardSummaryResponse;
+import com.lotusshop.dto.GiftSetRequestResponse;
+import com.lotusshop.dto.OrderResponse;
+import com.lotusshop.dto.ProductRequest;
+import com.lotusshop.dto.ProductResponse;
+import com.lotusshop.dto.ProductUpdateRequest;
 import com.lotusshop.dto.UpdateActiveStatusRequest;
 import com.lotusshop.dto.UpdateAmbassadorCommissionRequest;
+import com.lotusshop.dto.UpdateGiftRequestStatusRequest;
+import com.lotusshop.dto.UpdateOrderStatusRequest;
 import com.lotusshop.dto.UpdateUserRoleRequest;
+import com.lotusshop.model.GiftRequestStatus;
+import com.lotusshop.model.OrderStatus;
 import com.lotusshop.model.UserRole;
 import com.lotusshop.service.AdminManagementService;
+import com.lotusshop.service.DashboardService;
+import com.lotusshop.service.GiftSetRequestService;
+import com.lotusshop.service.OrderService;
+import com.lotusshop.service.ProductService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -27,14 +46,107 @@ import java.util.List;
 public class AdminManagementController {
 
     private final AdminManagementService adminManagementService;
+    private final DashboardService dashboardService;
+    private final ProductService productService;
+    private final OrderService orderService;
+    private final GiftSetRequestService giftSetRequestService;
 
-    public AdminManagementController(AdminManagementService adminManagementService) {
+    public AdminManagementController(
+            AdminManagementService adminManagementService,
+            DashboardService dashboardService,
+            ProductService productService,
+            OrderService orderService,
+            GiftSetRequestService giftSetRequestService
+    ) {
         this.adminManagementService = adminManagementService;
+        this.dashboardService = dashboardService;
+        this.productService = productService;
+        this.orderService = orderService;
+        this.giftSetRequestService = giftSetRequestService;
     }
 
+    // ==================== DASHBOARD OVERVIEW ====================
+
+    @GetMapping("/dashboard")
+    public ResponseEntity<DashboardSummaryResponse> getDashboard() {
+        return ResponseEntity.ok(dashboardService.getSummary());
+    }
+
+    // ==================== PRODUCT MANAGEMENT ====================
+
+    @GetMapping("/products")
+    public ResponseEntity<List<ProductResponse>> getProducts(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String stockStatus,
+            @RequestParam(required = false, defaultValue = "default") String sort
+    ) {
+        return ResponseEntity.ok(productService.getAdminProducts(search, category, stockStatus, sort));
+    }
+
+    @PostMapping("/products")
+    public ResponseEntity<ProductResponse> createProduct(@Valid @RequestBody ProductRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(productService.createProduct(request));
+    }
+
+    @PutMapping("/products/{id}")
+    public ResponseEntity<ProductResponse> updateProduct(
+            @PathVariable Long id,
+            @Valid @RequestBody ProductUpdateRequest request
+    ) {
+        return ResponseEntity.ok(productService.updateProduct(id, request));
+    }
+
+    @DeleteMapping("/products/{id}")
+    public ResponseEntity<Map<String, Object>> deleteProduct(@PathVariable Long id) {
+        productService.deleteProduct(id);
+        return ResponseEntity.ok(Map.of("deleted", true, "id", id));
+    }
+
+    // ==================== ORDER MANAGEMENT ====================
+
+    @GetMapping("/orders")
+    public ResponseEntity<List<OrderResponse>> getOrders(
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) String search
+    ) {
+        return ResponseEntity.ok(orderService.getAllOrders(status, search));
+    }
+
+    @PatchMapping("/orders/{id}/status")
+    public ResponseEntity<OrderResponse> updateOrderStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateOrderStatusRequest request
+    ) {
+        return ResponseEntity.ok(orderService.updateOrderStatusByAdmin(id, request.status()));
+    }
+
+    // ==================== GIFT SET REQUESTS (B2A) ====================
+
+    @GetMapping("/gift-requests")
+    public ResponseEntity<List<GiftSetRequestResponse>> getGiftRequests(
+            @RequestParam(required = false) GiftRequestStatus status,
+            @RequestParam(required = false) String search
+    ) {
+        return ResponseEntity.ok(giftSetRequestService.getRequests(status, search));
+    }
+
+    @PatchMapping("/gift-requests/{id}/status")
+    public ResponseEntity<GiftSetRequestResponse> updateGiftRequestStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateGiftRequestStatusRequest request
+    ) {
+        return ResponseEntity.ok(giftSetRequestService.updateStatus(id, request.status()));
+    }
+
+    // ==================== AMBASSADORS & COMMISSIONS ====================
+
     @GetMapping("/ambassadors")
-    public ResponseEntity<List<AdminAmbassadorResponse>> getAmbassadors() {
-        return ResponseEntity.ok(adminManagementService.getAllAmbassadorsWithMetrics());
+    public ResponseEntity<List<AdminAmbassadorResponse>> getAmbassadors(
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) String search
+    ) {
+        return ResponseEntity.ok(adminManagementService.getAllAmbassadorsWithMetrics(active, search));
     }
 
     @PatchMapping("/ambassadors/{id}/status")
@@ -63,6 +175,8 @@ public class AdminManagementController {
                 )
         );
     }
+
+    // ==================== USERS & RBAC ROLES ====================
 
     @GetMapping("/users")
     public ResponseEntity<List<AdminUserResponse>> getUsers(
