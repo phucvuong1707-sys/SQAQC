@@ -1,6 +1,10 @@
 import { createLogger, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const API_PROXY_TARGET =
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+    ?.VITE_PROXY_TARGET ?? 'http://localhost:8080';
+
 const customLogger = createLogger();
 const defaultLoggerError = customLogger.error.bind(customLogger);
 customLogger.error = (msg, options) => {
@@ -15,7 +19,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: API_PROXY_TARGET,
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('error', (_err, _req, res) => {
@@ -25,8 +29,7 @@ export default defineConfig({
               });
               res.end(
                 JSON.stringify({
-                  message:
-                    'Không thể kết nối Backend Spring Boot (http://localhost:8080). Hãy đảm bảo máy chủ backend đang chạy.',
+                  message: `Không thể kết nối Backend Spring Boot (${API_PROXY_TARGET}). Hãy đảm bảo máy chủ backend đang chạy.`,
                 })
               );
             }

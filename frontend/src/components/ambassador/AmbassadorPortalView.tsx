@@ -710,6 +710,7 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
               <div
                 role="dialog"
                 aria-modal="true"
+                aria-label={`Chi tiết đơn ${detailOrder.orderCode}`}
                 className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -726,6 +727,7 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setDetailOrder(null)}
+                    aria-label="Đóng chi tiết đơn"
                     className="rounded-full p-1.5 text-[#6f6d78] hover:bg-[#f7f7f9]"
                   >
                     <X className="h-4 w-4" />

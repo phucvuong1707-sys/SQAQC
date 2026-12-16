@@ -107,6 +107,15 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
     }
   }, [initialPhone, currentUser, performLookup, loadMyOrders]);
 
+  useEffect(() => {
+    if (!receiptOrder) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setReceiptOrder(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [receiptOrder]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void performLookup(phoneInput, orderCodeInput);

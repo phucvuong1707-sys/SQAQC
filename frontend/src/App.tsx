@@ -106,7 +106,7 @@ export function App() {
   const navigateTo = useCallback(
     (path: string, options?: { replace?: boolean; scrollTop?: boolean }) => {
       if (typeof window === 'undefined') return;
-      const currentFull = `${window.location.pathname}${window.location.hash}`;
+      const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       if (currentFull !== path) {
         if (options?.replace) {
           window.history.replaceState(null, '', path);
@@ -160,14 +160,25 @@ export function App() {
       });
   }, []);
 
+  // Persist incoming ?ref=... early before root redirects strip or before ambassadors load
+  useEffect(() => {
+    if (!route.refCode) return;
+    try {
+      sessionStorage.setItem('lotus_ref_code_v2', route.refCode.toUpperCase());
+    } catch {
+      // ignore storage errors
+    }
+  }, [route.refCode]);
+
   // Handle default redirects & unauthenticated /admin/* -> /login redirect
   useEffect(() => {
     if (authInitializing) return;
     if (route.zone === 'root') {
+      const searchSuffix = typeof window !== 'undefined' ? window.location.search : '';
       if (currentUser) {
-        navigateTo(getDefaultPathForRole(currentUser.role), { replace: true });
+        navigateTo(`${getDefaultPathForRole(currentUser.role)}${searchSuffix}`, { replace: true });
       } else {
-        navigateTo('/store', { replace: true });
+        navigateTo(`/store${searchSuffix}`, { replace: true });
       }
     } else if (route.zone === 'login' && currentUser) {
       navigateTo(getDefaultPathForRole(currentUser.role), { replace: true });

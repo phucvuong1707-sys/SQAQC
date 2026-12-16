@@ -1,11 +1,16 @@
 import React from 'react';
 import { Award, Eye, PackageCheck, Plus, ShoppingBag } from 'lucide-react';
-import { Product } from '../../types';
-import { FALLBACK_PRODUCT_IMAGE, formatVND } from '../../utils/format';
+import { Ambassador, Product } from '../../types';
+import {
+  computeEffectiveProductPrice,
+  FALLBACK_PRODUCT_IMAGE,
+  formatVND,
+} from '../../utils/format';
 
 interface ProductCardProps {
   product: Product;
   cartQuantity: number;
+  activeAmbassador?: Ambassador | null;
   isCuratedByAmbassador?: boolean;
   onAddToCart: (product: Product) => void;
   onInspectProduct?: (product: Product) => void;
@@ -14,12 +19,17 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   cartQuantity,
+  activeAmbassador = null,
   isCuratedByAmbassador = false,
   onAddToCart,
   onInspectProduct,
 }) => {
   const isOutOfStock = product.stock <= 0;
   const reachedMaxStock = !isOutOfStock && cartQuantity >= product.stock;
+  const discountedPrice = activeAmbassador
+    ? computeEffectiveProductPrice(product.price, activeAmbassador.partnerDiscountRate)
+    : product.price;
+  const hasPartnerPreview = Boolean(activeAmbassador && discountedPrice < product.price);
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-[22px] bg-white p-3.5 shadow-[0_4px_20px_rgba(20,18,26,0.03)] ring-1 ring-[#ecebf0] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(20,18,26,0.08)] hover:ring-[#5e27f7]/35">
@@ -99,10 +109,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         <div className="mt-auto pt-4">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="font-display text-[19px] font-medium tracking-tight text-[#ff559d]">
-              {formatVND(product.price)}
-            </span>
-            <span className="inline-flex items-center gap-1 text-xs text-[#6f6d78]">
+            <div>
+              <span className="font-display text-[19px] font-medium tracking-tight text-[#ff559d]">
+                {formatVND(discountedPrice)}
+              </span>
+              {hasPartnerPreview && (
+                <span className="ml-1.5 text-xs text-[#9e9ca8] line-through">
+                  {formatVND(product.price)}
+                </span>
+              )}
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[#6f6d78]">
               <PackageCheck className="h-3.5 w-3.5 text-[#5e27f7]" />
               <span>Kho: {product.stock}</span>
             </span>

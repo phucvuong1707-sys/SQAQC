@@ -59,10 +59,10 @@ const CUSTOMER_NAV_ITEMS: {
   icon: React.FC<{ className?: string }>;
 }[] = [
   { id: 'store', label: 'Khám phá', icon: Compass },
-  { id: 'products', label: 'Cửa hàng Sen', icon: ShoppingBag },
+  { id: 'products', label: 'Sản phẩm', icon: ShoppingBag },
   { id: 'ambassadors', label: 'Góc Đại sứ', icon: Sparkles },
   { id: 'gift-service', label: 'Set Quà', icon: Gift },
-  { id: 'lookup', label: 'Tra cứu đơn', icon: PackageSearch },
+  { id: 'lookup', label: 'Tra cứu', icon: PackageSearch },
   { id: 'profile', label: 'Hồ sơ', icon: User },
 ];
 
@@ -193,11 +193,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className={`topbar-wrap ${themeClass}`}>
       {/* STRICT SINGLE-ROW HORIZONTAL BAR (Centered Pill Bar via 3-Column Grid on lg+) */}
       <nav
-        className="mx-auto flex w-full max-w-[1440px] flex-nowrap items-center justify-between gap-3 whitespace-nowrap lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4"
+        className="mx-auto flex w-full max-w-[1440px] flex-nowrap items-center justify-between gap-2 whitespace-nowrap xl:gap-4"
         aria-label="Điều hướng chính LotusShop"
       >
         {/* Left: Unified Brand Logo (lotus) */}
-        <div className="flex shrink-0 items-center gap-2.5 lg:justify-self-start">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -215,10 +215,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenCart}
               title={`Đang kích hoạt ưu đãi đối tác -${selectedAmbassador.partnerDiscountRate}% từ ${selectedAmbassador.name}`}
-              className="hidden shrink-0 items-center gap-1 rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-[11px] font-medium text-[#d42672] ring-1 ring-[#fbcfe3] transition hover:bg-[#fcd5e6] sm:inline-flex"
+              className="hidden shrink-0 items-center gap-1 rounded-full bg-[#ffeef5] px-2 py-0.5 text-[11px] font-medium text-[#d42672] ring-1 ring-[#fbcfe3] transition hover:bg-[#fcd5e6] sm:inline-flex"
             >
               <Award className="h-3 w-3 text-[#ff559d]" />
-              <span>{selectedAmbassador.code}</span>
+              <span className="hidden xl:inline">{selectedAmbassador.code}</span>
+              <span className="xl:hidden">{selectedAmbassador.code.replace(/^AMB-/, '')}</span>
               <span className="rounded-full bg-[#ff6bab] px-1.5 text-[10px] font-semibold text-white">
                 -{selectedAmbassador.partnerDiscountRate}%
               </span>
@@ -227,7 +228,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Center: Strictly Role-Filtered Single-Row Pill Navigation */}
-        <div className="hidden min-w-0 flex-nowrap items-center justify-center lg:flex lg:justify-self-center">
+        <div className="no-scrollbar hidden min-w-0 flex-1 flex-nowrap items-center justify-center overflow-x-auto px-0.5 lg:flex">
           {isGuestOrCustomer && (
             <div className="nav-pill-bar" role="tablist" aria-label="Điều hướng Cửa hàng">
               {CUSTOMER_NAV_ITEMS.map((item) => {
@@ -240,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onCustomerTabChange(item.id)}
-                    className={`nav-pill-btn !px-3 !py-1.5 ${active ? 'active' : ''}`}
+                    className={`nav-pill-btn !px-2 !py-1.5 !text-[12px] xl:!px-3 xl:!text-[13px] ${active ? 'active' : ''}`}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span>{item.label}</span>
@@ -300,7 +301,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Right: Theme + Auth / Profile Dropdown + Cart (Guest & Customer only) + Mobile Hamburger */}
-        <div className="flex shrink-0 flex-nowrap items-center gap-2 whitespace-nowrap lg:justify-self-end">
+        <div className="flex shrink-0 flex-nowrap items-center gap-2 whitespace-nowrap">
           <CompactThemeButton
             themeMode={themeMode}
             resolvedTheme={resolvedTheme}

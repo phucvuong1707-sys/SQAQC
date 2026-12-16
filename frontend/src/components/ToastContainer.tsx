@@ -147,7 +147,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed right-4 top-[76px] z-[95] flex w-[calc(100vw-2rem)] max-w-[390px] flex-col gap-2.5 sm:right-6"
+      className="pointer-events-none fixed bottom-4 left-4 z-[95] flex w-[calc(100vw-2rem)] max-w-[380px] flex-col gap-2.5 sm:bottom-6 sm:left-6"
     >
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />

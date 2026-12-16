@@ -1232,10 +1232,11 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                 <form onSubmit={handleSaveProfile} className="mt-4 space-y-3.5" noValidate>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      <label htmlFor="prof-fullname" className="mb-1 block text-xs font-medium text-[#3a3745]">
                         Họ và tên <span className="text-[#ff559d]">*</span>
                       </label>
                       <input
+                        id="prof-fullname"
                         type="text"
                         value={profileFullName}
                         onChange={(e) => setProfileFullName(e.target.value)}
@@ -1243,10 +1244,11 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      <label htmlFor="prof-phone" className="mb-1 block text-xs font-medium text-[#3a3745]">
                         Số điện thoại <span className="text-[#ff559d]">*</span>
                       </label>
                       <input
+                        id="prof-phone"
                         type="tel"
                         value={profilePhone}
                         onChange={(e) => setProfilePhone(e.target.value)}
@@ -1256,10 +1258,11 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    <label htmlFor="prof-email" className="mb-1 block text-xs font-medium text-[#3a3745]">
                       Email liên hệ
                     </label>
                     <input
+                      id="prof-email"
                       type="email"
                       value={profileEmail}
                       onChange={(e) => setProfileEmail(e.target.value)}
@@ -1270,7 +1273,7 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
 
                   <div>
                     <div className="mb-1 flex items-center justify-between">
-                      <label className="block text-xs font-medium text-[#3a3745]">
+                      <label htmlFor="prof-address" className="block text-xs font-medium text-[#3a3745]">
                         Địa chỉ giao hàng mặc định
                       </label>
                       <button
@@ -1283,6 +1286,7 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                       </button>
                     </div>
                     <textarea
+                      id="prof-address"
                       rows={2}
                       value={profileAddress}
                       onChange={(e) => setProfileAddress(e.target.value)}
@@ -1292,10 +1296,11 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    <label htmlFor="prof-avatar" className="mb-1 block text-xs font-medium text-[#3a3745]">
                       URL ảnh đại diện (để trống dùng chữ cái viết tắt)
                     </label>
                     <input
+                      id="prof-avatar"
                       type="url"
                       value={profileAvatarUrl}
                       onChange={(e) => setProfileAvatarUrl(e.target.value)}

@@ -100,8 +100,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#100d1c]/55 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-[28px] bg-white shadow-[0_28px_80px_rgba(0,0,0,0.24)]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#100d1c]/55 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'create' ? 'Thêm sản phẩm Sen mới' : 'Chỉnh sửa sản phẩm'}
+        className="w-full max-w-lg rounded-[28px] bg-white shadow-[0_28px_80px_rgba(0,0,0,0.24)]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-[#ecebf0] px-6 py-4">
           <div>
             <h3 className="font-display text-lg font-medium text-[#14121a]">
@@ -117,6 +126,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={submitting}
+            aria-label="Đóng biểu mẫu sản phẩm"
             className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f5f5f7] text-[#14121a] transition hover:bg-[#0d0b14] hover:text-white"
           >
             <X className="h-4 w-4" />

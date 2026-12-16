@@ -220,7 +220,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       {/* BLOCK 2: Full-Width Orders Table */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-[0_2px_10px_rgba(20,18,26,0.03)]">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[960px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-gray-200 bg-[#f7f7f9] text-[11px] font-semibold uppercase tracking-wider text-[#6f6d78]">
                 <th className="px-5 py-3.5">Mã đơn &amp; Thời gian</th>
@@ -260,7 +260,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
                   return (
                     <tr key={order.id} className="transition hover:bg-[#f7f7f9]/60">
-                      <td className="px-5 py-3.5">
+                      <td className="whitespace-nowrap px-5 py-3.5">
                         <p className="font-mono font-semibold text-[#14121a]">{order.orderCode}</p>
                         <p className="mt-0.5 text-[11px] text-[#6f6d78]">
                           {formatDateTime(order.createdAt)}
@@ -279,11 +279,11 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                           {order.items.length > 1 ? ` (${order.items.length} loại)` : ''}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="whitespace-nowrap px-4 py-3.5">
                         {order.ambassadorCode ? (
                           <div>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-[11px] font-semibold text-[#c81e68] ring-1 ring-[#fbc7de]">
-                              <Award className="h-3 w-3" />
+                            <span className="inline-flex whitespace-nowrap items-center gap-1 rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-[11px] font-semibold text-[#c81e68] ring-1 ring-[#fbc7de]">
+                              <Award className="h-3 w-3 shrink-0" />
                               {order.ambassadorCode}
                             </span>
                             <p className="mt-0.5 text-[11px] text-[#8f2454]">
@@ -294,7 +294,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                           <span className="text-xs text-[#9e9ca8]">Đơn trực tiếp</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
                         <p className="font-display font-semibold text-[#14121a]">
                           {formatVND(order.finalTotal)}
                         </p>
@@ -304,16 +304,16 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                           </p>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-center">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center">
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
+                          className={`inline-flex whitespace-nowrap items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
                         >
                           <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
                           {meta.label}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                        <div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => setDetailOrder(order)}

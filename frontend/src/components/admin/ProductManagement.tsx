@@ -357,7 +357,7 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
                       </span>
                     </td>
                     <td
-                      className={`px-4 py-3.5 text-right font-display font-semibold ${
+                      className={`whitespace-nowrap px-4 py-3.5 text-right font-display font-semibold ${
                         product.price <= 0 ? 'text-[#c81e68]' : 'text-[#14121a]'
                       }`}
                     >
@@ -366,7 +366,7 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
                     <td className="px-4 py-3.5 text-center font-mono font-semibold text-[#14121a]">
                       {product.stock}
                     </td>
-                    <td className="px-4 py-3.5 text-center">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-center">
                       {product.stock === 0 ? (
                         <span className="inline-flex rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-xs font-medium text-[#c81e68] ring-1 ring-[#fbc7de]">
                           Hết hàng

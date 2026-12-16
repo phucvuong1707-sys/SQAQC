@@ -142,7 +142,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     },
     {
       id: 'ambassadors',
-      label: 'Đại sứ & Hoa hồng',
+      label: 'Đại sứ',
       pageTitle: 'Đại sứ & Hoa hồng',
       pageSubtitle: 'Quản lý doanh số B2A2C, tỷ lệ hoa hồng và trạng thái hoạt động',
       badge: ambassadors.length,
@@ -156,7 +156,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     },
     {
       id: 'gift-requests',
-      label: 'Set Quà B2A',
+      label: 'Set Quà',
       pageTitle: 'Dự án Set Quà B2A',
       pageSubtitle: 'Yêu cầu thiết kế hộp quà doanh nghiệp, CLB & báo giá dịch vụ',
       badge: giftRequests.length,
@@ -214,7 +214,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
 
             {/* Center: Single-Row Horizontal Admin Navigation Tabs */}
-            <div className="no-scrollbar hidden min-w-0 flex-nowrap items-center justify-center overflow-x-auto lg:flex">
+            <div className="no-scrollbar hidden min-w-0 flex-1 flex-nowrap items-center justify-center overflow-x-auto lg:flex">
               <div
                 className="flex flex-nowrap items-center gap-0.5 rounded-[13px] bg-[#F5F5F7] p-1 whitespace-nowrap"
                 role="tablist"
@@ -229,7 +229,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => navigateAdminTab(item.id)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[13px] whitespace-nowrap transition xl:px-3 xl:text-[13.5px] ${
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-[9px] px-2 py-1.5 text-[12px] whitespace-nowrap transition xl:px-2.5 xl:text-[13px] ${
                         isActive
                           ? 'bg-[#F5F3FF] font-semibold text-[#7C3AED] shadow-[0_1px_4px_rgba(124,58,237,0.12)] ring-1 ring-[#EDE9FE]'
                           : 'font-normal text-[#374151] hover:bg-white hover:text-[#7C3AED]'

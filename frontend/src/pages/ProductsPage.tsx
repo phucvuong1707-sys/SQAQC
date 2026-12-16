@@ -680,6 +680,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 key={product.id}
                 product={product}
                 cartQuantity={cartQuantityMap.get(product.id) ?? 0}
+                activeAmbassador={selectedAmbassador}
                 isCuratedByAmbassador={
                   selectedAmbassador?.curatedProductIds.includes(product.id) ?? false
                 }

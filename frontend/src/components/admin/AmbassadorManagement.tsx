@@ -404,11 +404,11 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-[#f7f7f9] text-[11px] font-semibold uppercase tracking-wider text-[#6f6d78]">
-                <th className="px-5 py-3.5">Đại sứ &amp; Mã định danh</th>
+              <tr className="whitespace-nowrap border-b border-gray-200 bg-[#f7f7f9] text-[11px] font-semibold uppercase tracking-wider text-[#6f6d78]">
+                <th className="px-5 py-3.5">Đại sứ &amp; Mã</th>
                 <th className="px-4 py-3.5 text-center">Chính sách B2A</th>
                 <th className="px-4 py-3.5 text-center">Đơn giới thiệu</th>
-                <th className="px-4 py-3.5 text-right">Doanh thu Hoàn thành</th>
+                <th className="px-4 py-3.5 text-right">Doanh thu</th>
                 <th className="px-4 py-3.5 text-right">Quỹ Hoa hồng</th>
                 <th className="px-4 py-3.5 text-center">Trạng thái</th>
                 <th className="px-5 py-3.5 text-right">Thao tác</th>
@@ -477,10 +477,10 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
                         {amb.giftRequestsCount} set quà
                       </p>
                     </td>
-                    <td className="px-4 py-4 text-right font-display font-semibold text-[#14121a]">
+                    <td className="whitespace-nowrap px-4 py-4 text-right font-display font-semibold text-[#14121a]">
                       {formatVND(amb.completedNetRevenue)}
                     </td>
-                    <td className="px-4 py-4 text-right">
+                    <td className="whitespace-nowrap px-4 py-4 text-right">
                       <p className="font-display font-semibold text-[#ff559d]">
                         {formatVND(amb.totalPayoutEligible)}
                       </p>
