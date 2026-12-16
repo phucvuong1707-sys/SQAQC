@@ -2,9 +2,9 @@
 
 Ứng dụng Full-Stack thương mại hóa theo mô hình **B2A2C (Business → Ambassador → Customer)** lấy **Hoa Sen & Thiên nhiên** làm chủ đạo, kết nối từ nền tảng sản xuất & dịch vụ chế tác (**Business**) qua mạng lưới Đại sứ CLB Sinh viên UEH & KOC sống xanh (**Ambassador**) đến khách hàng cá nhân & tổ chức (**Customer**).
 
-Dự án được thiết kế theo **chiến lược 2 phiên bản** phục vụ bảo vệ học phần **Đảm bảo và Kiểm soát Chất lượng Phần mềm (SQA & QC – Nhóm 09 – UEH)** và thương mại hóa hoàn chỉnh:
-- **Nhánh `MinhTrieu` (Tag `v1.0-beta-sqa` — Release v1.0 Beta)**: Bản  lỗi có kiểm soát (*Fault-Seeded Build*) gồm **6 lỗi nghiệp vụ (`SQA-BUG-01..06`)** và **10 lỗ hổng phân quyền (`DEF-AC-001..010`)**, đi kèm trọn bộ hồ sơ kiểm thử & bảo vệ đồ án.
-- **Nhánh `v2.0-production` (Tag `v2.0.0` — Release v2.0 Production)**: Bản ứng dụng thương mại hoàn chỉnh sau khi tiếp nhận toàn bộ phản hồi từ QA/QC — đã khắc phục triệt để 16/16 lỗi, tích hợp **Spring Security 6 + JWT + RBAC 4 vai trò + Audit Logging**, đạt **100% Pass** toàn bộ kiểm thử hồi quy & bảo mật.
+Dự án được thiết kế theo **chiến lược kiểm định 2 phiên bản** phục vụ học phần **Đảm bảo và Kiểm soát Chất lượng Phần mềm (SQA & QC – Nhóm 09 – UEH)**:
+- **Nhánh `master` (Tag `v1.0.0-beta` / `v1.0-beta-sqa`, commit `529b622` — Release v1.0 Beta)**: Phiên bản nền sơ khởi (Baseline) dùng để thực thi rà soát, phân tích tĩnh và kiểm thử phát hiện **6 lỗi nghiệp vụ (`SQA-BUG-01..06`)** cùng **10 lỗ hổng phân quyền/bảo mật (`DEF-AC-001..010`)**.
+- **Nhánh `v2.0-production` (Tag `v2.0.0`, commit `da3cfc4` → HEAD `c9c8994` — Release v2.0)**: Phiên bản cải tiến sau khi tiếp nhận phản hồi QA/QC — đã xác nhận khắc phục **16/16 khiếm khuyết đã ghi nhận (Defect Closure Rate = 100%)**, tích hợp **Spring Security 6 + JWT + RBAC 4 vai trò + Audit Logging**, đạt **100% Pass** trên tập kiểm thử hồi quy & bảo mật (23/23 phương thức JUnit tại mốc v2.0; mở rộng 27/27 tại HEAD PR #21; 6/6 bước Newman; 4/4 job CI xanh). Phiên bản hiện đạt chuẩn nghiệm thu đồ án và phù hợp triển khai thử nghiệm nội bộ (Pilot quy mô nhỏ).
 
 ---
 
