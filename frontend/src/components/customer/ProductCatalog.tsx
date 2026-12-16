@@ -1,6 +1,8 @@
 import React from 'react';
 import { ArrowUpDown, Award, PackageSearch, Search, X } from 'lucide-react';
 import { Ambassador, CartItem, LOTUS_CATEGORIES, Product, SortOption } from '../../types';
+import { resolveAmbassadorAvatar } from '../../data/b2aPagesContent';
+import { DEFAULT_PARTNER_DISCOUNT_CAP, formatVND } from '../../utils/format';
 import { ProductCard } from './ProductCard';
 
 const CATEGORIES = ['Tất cả', ...LOTUS_CATEGORIES] as const;
@@ -63,6 +65,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     if (sort === 'price_desc') {
       return [...list].sort((a, b) => b.price - a.price);
     }
+    if (sort === 'stock_desc') {
+      return [...list].sort((a, b) => b.stock - a.stock);
+    }
     return list;
   }, [products, search, category, sort, selectedAmbassador, onlyAmbassadorCurated]);
 
@@ -76,7 +81,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-white p-4 shadow-sm ring-1 ring-[#fbc7de]">
           <div className="flex items-center gap-3.5">
             <img
-              src={selectedAmbassador.avatarUrl}
+              src={resolveAmbassadorAvatar(selectedAmbassador)}
               alt={selectedAmbassador.name}
               className="h-12 w-12 rounded-2xl object-cover ring-2 ring-[#ff6bab]"
             />
@@ -87,7 +92,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                   Đang mua qua Đại sứ {selectedAmbassador.code}
                 </span>
                 <span className="text-xs font-medium text-[#5e27f7]">
-                  Ưu đãi đối tác -{selectedAmbassador.partnerDiscountRate}% (tự động gắn trong Giỏ hàng)
+                  Ưu đãi đối tác -{selectedAmbassador.partnerDiscountRate}% (tối đa{' '}
+                  {formatVND(selectedAmbassador.partnerDiscountCap ?? DEFAULT_PARTNER_DISCOUNT_CAP)})
                 </span>
               </div>
               <p className="mt-1 text-sm font-semibold text-[#14121a]">{selectedAmbassador.name}</p>
@@ -171,6 +177,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               <option value="default">Sắp xếp: Mặc định</option>
               <option value="price_asc">Giá: Thấp đến Cao</option>
               <option value="price_desc">Giá: Cao đến Thấp</option>
+              <option value="stock_desc">Tồn kho nhiều nhất</option>
             </select>
           </div>
         </div>

@@ -342,4 +342,77 @@ class LotusShopIntegrationTest {
                 .andExpect(jsonPath("$.estimatedTotal").value(10000000))
                 .andExpect(jsonPath("$.estimatedCommission").value(800000));
     }
+
+    @Test
+    void giftRequestLookupMyAndHistoricalCommissionIntegrity() throws Exception {
+        // Fail-closed gift request lookup
+        mockMvc.perform(get("/api/gift-requests/lookup").param("phone", "@@@"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/gift-requests/lookup").param("phone", "0903112233"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].requestCode").value("GIFT-2001"));
+
+        // Authenticated customer creates a gift request and sees it in /my and can cancel while NEW
+        String giftPayload = objectMapper.writeValueAsString(Map.of(
+                "requesterName", "Nguyễn Minh Anh",
+                "requesterPhone", "0901234567",
+                "organizationName", "CLB Sống Xanh",
+                "occasion", "Hội nghị Mùa Thu",
+                "quantity", 10,
+                "budgetPerSet", 250000,
+                "ambassadorCode", "AMB-UEHGREEN"
+        ));
+        String createdGift = mockMvc.perform(post("/api/gift-requests")
+                        .header(HttpHeaders.AUTHORIZATION, customerMinhAnhBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(giftPayload))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long giftId = objectMapper.readTree(createdGift).get("id").asLong();
+
+        mockMvc.perform(get("/api/gift-requests/my")
+                        .header(HttpHeaders.AUTHORIZATION, customerMinhAnhBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        // Admin updates gift quote notes + budgetPerSet cleanly
+        mockMvc.perform(patch("/api/admin/gift-requests/" + giftId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"QUOTED\",\"notes\":\"Đã gửi mẫu hộp tre qua email\",\"budgetPerSet\":300000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimatedTotal").value(3000000))
+                .andExpect(jsonPath("$.estimatedCommission").value(240000))
+                .andExpect(jsonPath("$.notes").value("Đã gửi mẫu hộp tre qua email"));
+
+        // Historical completed order commission remains 325,200 even if Admin updates AMB-UEHGREEN rate to 20%
+        MvcResult ambListRes = mockMvc.perform(get("/api/admin/ambassadors")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode ambArr = objectMapper.readTree(ambListRes.getResponse().getContentAsString());
+        long uehGreenId = -1;
+        for (JsonNode n : ambArr) {
+            if ("AMB-UEHGREEN".equals(n.get("code").asText())) {
+                uehGreenId = n.get("id").asLong();
+            }
+        }
+        assertThat(uehGreenId).isPositive();
+
+        mockMvc.perform(patch("/api/admin/ambassadors/" + uehGreenId + "/commission")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"commissionRate\":20,\"partnerDiscountRate\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.earnedCommission").value(325200));
+
+        mockMvc.perform(get("/api/ambassadors/AMB-UEHGREEN/dashboard")
+                        .header(HttpHeaders.AUTHORIZATION, ambassadorUehGreenBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.earnedCommission").value(325200))
+                .andExpect(jsonPath("$.giftServiceCommission").value(0))
+                .andExpect(jsonPath("$.pendingGiftCommission").value(1800000));
+    }
 }

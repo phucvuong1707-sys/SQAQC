@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, FileText, Gift, Search, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, Edit3, FileText, Gift, Search, X, XCircle } from 'lucide-react';
 import { api } from '../../api/client';
-import { GiftRequestStatus, GiftSetRequest } from '../../types';
-import { formatDateTime, formatVND, GIFT_STATUS_META } from '../../utils/format';
+import { AdminAmbassador, GiftRequestStatus, GiftSetRequest } from '../../types';
+import { DEFAULT_GIFT_COMMISSION_RATE, formatDateTime, formatVND, GIFT_STATUS_META } from '../../utils/format';
 import { ConfirmModal } from '../ConfirmModal';
 
 interface GiftRequestManagementProps {
   giftRequests: GiftSetRequest[];
+  ambassadors?: AdminAmbassador[];
   loading: boolean;
   onChanged: () => Promise<void> | void;
   notify: (
@@ -26,6 +27,7 @@ const GIFT_FILTERS: { value: GiftRequestStatus | 'ALL'; label: string }[] = [
 
 export const GiftRequestManagement: React.FC<GiftRequestManagementProps> = ({
   giftRequests,
+  ambassadors = [],
   loading,
   onChanged,
   notify,
@@ -34,6 +36,52 @@ export const GiftRequestManagement: React.FC<GiftRequestManagementProps> = ({
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [cancelTarget, setCancelTarget] = useState<GiftSetRequest | null>(null);
+
+  // Quote & Response Modal states
+  const [editingRequest, setEditingRequest] = useState<GiftSetRequest | null>(null);
+  const [quoteStatus, setQuoteStatus] = useState<GiftRequestStatus>('QUOTED');
+  const [quoteBudgetPerSet, setQuoteBudgetPerSet] = useState('450000');
+  const [quoteAmbassadorCode, setQuoteAmbassadorCode] = useState('');
+  const [quoteNotes, setQuoteNotes] = useState('');
+  const [savingQuote, setSavingQuote] = useState(false);
+
+  const openQuoteModal = (req: GiftSetRequest, suggestedStatus?: GiftRequestStatus) => {
+    setEditingRequest(req);
+    setQuoteStatus(suggestedStatus ?? (req.status === 'NEW' ? 'QUOTED' : req.status));
+    setQuoteBudgetPerSet(String(req.budgetPerSet));
+    setQuoteAmbassadorCode(req.ambassadorCode ?? '');
+    setQuoteNotes(req.notes ?? '');
+  };
+
+  const handleSaveQuote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRequest) return;
+    const numericBudget = Number(quoteBudgetPerSet);
+    if (!Number.isFinite(numericBudget) || numericBudget < 150000) {
+      notify('warning', 'Ngân sách chưa hợp lệ', 'Ngân sách mỗi set phải >= 150.000đ.');
+      return;
+    }
+    setSavingQuote(true);
+    try {
+      const updated = await api.updateAdminGiftRequestStatus(editingRequest.id, {
+        status: quoteStatus,
+        budgetPerSet: numericBudget,
+        ambassadorCode: quoteAmbassadorCode.trim() || null,
+        notes: quoteNotes.trim(),
+      });
+      await onChanged();
+      setEditingRequest(null);
+      notify(
+        'success',
+        `Đã cập nhật dự án ${updated.requestCode}`,
+        `Trạng thái: ${updated.statusLabel} • Tổng mới: ${formatVND(updated.estimatedTotal)}`
+      );
+    } catch (err) {
+      notify('error', 'Cập nhật dự án thất bại', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingQuote(false);
+    }
+  };
 
   const countsByStatus = useMemo(() => {
     const map: Record<string, number> = { ALL: giftRequests.length };
@@ -169,18 +217,27 @@ export const GiftRequestManagement: React.FC<GiftRequestManagementProps> = ({
                     {req.ambassadorCode && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-[11px] font-medium text-[#c81e68] ring-1 ring-[#fbc7de]">
                         <Award className="h-3 w-3" />
-                        Đại sứ: {req.ambassadorCode} (HH 8%: {formatVND(req.estimatedCommission)})
+                        Đại sứ: {req.ambassadorCode} (HH {DEFAULT_GIFT_COMMISSION_RATE}%: {formatVND(req.estimatedCommission)})
                       </span>
                     )}
                     <span className="text-xs text-[#6f6d78]">{formatDateTime(req.createdAt)}</span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => openQuoteModal(req)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-[#14121a] hover:border-[#5e27f7] hover:text-[#5e27f7]"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      <span>Báo giá &amp; Phản hồi</span>
+                    </button>
                     {req.status === 'NEW' && (
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void handleStatusChange(req, 'QUOTED')}
+                        onClick={() => openQuoteModal(req, 'QUOTED')}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#5e27f7] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#4c1ae1] disabled:opacity-60"
                       >
                         <FileText className="h-3.5 w-3.5" />
@@ -192,7 +249,7 @@ export const GiftRequestManagement: React.FC<GiftRequestManagementProps> = ({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleStatusChange(req, 'COMPLETED')}
+                          onClick={() => openQuoteModal(req, 'COMPLETED')}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-[#111827] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#231f31] disabled:opacity-60"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 text-[#ffce2b]" />
@@ -257,6 +314,137 @@ export const GiftRequestManagement: React.FC<GiftRequestManagementProps> = ({
         }}
         onCancel={() => setCancelTarget(null)}
       />
+
+      {editingRequest && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d0b14]/55 p-4 backdrop-blur-sm"
+          onClick={() => setEditingRequest(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Báo giá dự án ${editingRequest.requestCode}`}
+            className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-[#ecebf0] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-[#14121a]">
+                  Cập nhật Báo giá &amp; Dự án {editingRequest.requestCode}
+                </h3>
+                <p className="text-xs text-[#6f6d78]">
+                  {editingRequest.organizationName || editingRequest.requesterName} •{' '}
+                  {editingRequest.quantity} set
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRequest(null)}
+                className="rounded-full p-1.5 text-[#6f6d78] hover:bg-[#f7f7f9]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveQuote} className="mt-4 space-y-3.5" noValidate>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    Trạng thái xử lý
+                  </label>
+                  <select
+                    value={quoteStatus}
+                    onChange={(e) => setQuoteStatus(e.target.value as GiftRequestStatus)}
+                    className="w-full rounded-[13px] border border-[#e2e1e8] bg-white px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  >
+                    <option value="NEW">Mới tiếp nhận</option>
+                    <option value="QUOTED">Đã báo giá</option>
+                    <option value="COMPLETED">Nghiệm thu Hoàn thành</option>
+                    <option value="CANCELLED">Đã hủy</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    Đơn giá / Set chốt (VNĐ)
+                  </label>
+                  <input
+                    type="number"
+                    min={150000}
+                    step={10000}
+                    value={quoteBudgetPerSet}
+                    onChange={(e) => setQuoteBudgetPerSet(e.target.value)}
+                    className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                  Đại sứ B2A2C phụ trách kết nối
+                </label>
+                <select
+                  value={quoteAmbassadorCode}
+                  onChange={(e) => setQuoteAmbassadorCode(e.target.value)}
+                  className="w-full rounded-[13px] border border-[#e2e1e8] bg-white px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                >
+                  <option value="">Không gắn mã Đại sứ (Đơn trực tiếp)</option>
+                  {ambassadors.map((a) => (
+                    <option key={a.code} value={a.code}>
+                      {a.code} — {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                  Ghi chú báo giá / Phản hồi cho khách hàng
+                </label>
+                <textarea
+                  rows={3}
+                  value={quoteNotes}
+                  onChange={(e) => setQuoteNotes(e.target.value)}
+                  placeholder="Chi tiết phương án set quà, lịch giao demo, điều khoản thanh toán..."
+                  className="w-full resize-none rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+
+              <div className="rounded-xl bg-[#f7f7f9] px-3.5 py-2.5 text-xs text-[#3a3745]">
+                Tổng giá trị mới:{' '}
+                <strong className="text-[#5e27f7]">
+                  {formatVND(editingRequest.quantity * (Number(quoteBudgetPerSet) || 0))}
+                </strong>
+                {quoteAmbassadorCode && (
+                  <span className="ml-2 text-[#c81e68]">
+                    • HH {DEFAULT_GIFT_COMMISSION_RATE}%:{' '}
+                    {formatVND(
+                      Math.round(
+                        (editingRequest.quantity *
+                          (Number(quoteBudgetPerSet) || 0) *
+                          DEFAULT_GIFT_COMMISSION_RATE) /
+                          100
+                      )
+                    )}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingRequest(null)}
+                  className="btn-outline-pill !py-2 !text-xs"
+                >
+                  Hủy
+                </button>
+                <button type="submit" disabled={savingQuote} className="btn-violet !py-2 !text-xs">
+                  {savingQuote ? 'Đang lưu...' : 'Lưu cập nhật dự án'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

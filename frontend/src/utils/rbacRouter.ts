@@ -8,6 +8,8 @@ export interface ResolvedRoute {
   ambassadorTab: AmbassadorTab;
   adminTab: AdminTab;
   rawPath: string;
+  productId: number | null;
+  refCode: string | null;
 }
 
 export interface RoleDisplayMeta {
@@ -62,19 +64,18 @@ export function buildCustomerPath(tab: CustomerTab): string {
       return '/store';
     case 'products':
       return '/store/products';
+    case 'ambassadors':
+      return '/store/ambassadors';
+    case 'ecosystem':
+      return '/store/ecosystem';
+    case 'b2a-impact':
+      return '/store/b2a-impact';
     case 'gift-service':
       return '/store/gift-service';
     case 'lookup':
       return '/store/orders';
     case 'profile':
       return '/store/profile';
-    // B2A / Ambassador routes belong strictly to AMBASSADOR zone
-    case 'ecosystem':
-      return '/ambassador/ecosystem';
-    case 'b2a-impact':
-      return '/ambassador/b2a-impact';
-    case 'ambassadors':
-      return '/ambassador/curated';
   }
 }
 
@@ -103,6 +104,8 @@ export function buildAdminPath(tab: AdminTab): string {
       return '/admin/products';
     case 'orders':
       return '/admin/orders';
+    case 'vouchers':
+      return '/admin/vouchers';
     case 'ambassadors':
       return '/admin/ambassadors';
     case 'users':
@@ -117,6 +120,10 @@ export function buildAdminPath(tab: AdminTab): string {
 const CUSTOMER_ONLY_SEGMENT_MAP: Record<string, CustomerTab> = {
   store: 'store',
   products: 'products',
+  ambassadors: 'ambassadors',
+  ecosystem: 'ecosystem',
+  'b2a-impact': 'b2a-impact',
+  b2a: 'b2a-impact',
   'gift-service': 'gift-service',
   lookup: 'lookup',
   orders: 'lookup',
@@ -136,6 +143,28 @@ const AMBASSADOR_SEGMENT_MAP: Record<string, AmbassadorTab> = {
   profile: 'profile',
 };
 
+function parseAdminTab(sub: string): AdminTab {
+  switch (sub) {
+    case 'products':
+      return 'products';
+    case 'orders':
+      return 'orders';
+    case 'vouchers':
+      return 'vouchers';
+    case 'ambassadors':
+      return 'ambassadors';
+    case 'users':
+      return 'users';
+    case 'gift-requests':
+    case 'gifts':
+      return 'gift-requests';
+    case 'profile':
+      return 'profile';
+    default:
+      return 'dashboard';
+  }
+}
+
 export function parseCurrentLocation(): ResolvedRoute {
   if (typeof window === 'undefined') {
     return {
@@ -144,12 +173,19 @@ export function parseCurrentLocation(): ResolvedRoute {
       ambassadorTab: 'overview',
       adminTab: 'dashboard',
       rawPath: '/',
+      productId: null,
+      refCode: null,
     };
   }
 
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const searchParams = new URLSearchParams(window.location.search);
+  const rawProductId = searchParams.get('product');
+  const parsedProductId = rawProductId && /^\d+$/.test(rawProductId) ? Number(rawProductId) : null;
+  const rawRef = searchParams.get('ref')?.trim().toUpperCase() || null;
+
   const cleanHash = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
-  const rawPath = window.location.hash ? `${pathname}${window.location.hash}` : pathname;
+  const rawPath = window.location.hash ? `${pathname}${window.location.hash}` : `${pathname}${window.location.search}`;
 
   // 1. Explicit hash-based navigation support
   if (cleanHash && cleanHash !== 'top') {
@@ -160,30 +196,20 @@ export function parseCurrentLocation(): ResolvedRoute {
         ambassadorTab: 'overview',
         adminTab: 'dashboard',
         rawPath,
+        productId: null,
+        refCode: rawRef,
       };
     }
     if (cleanHash === 'admin' || cleanHash.startsWith('admin/')) {
       const sub = cleanHash.split('/')[1] ?? '';
-      const adminTab: AdminTab =
-        sub === 'products'
-          ? 'products'
-          : sub === 'orders'
-            ? 'orders'
-            : sub === 'ambassadors'
-              ? 'ambassadors'
-              : sub === 'users'
-                ? 'users'
-                : sub === 'gift-requests' || sub === 'gifts'
-                  ? 'gift-requests'
-                  : sub === 'profile'
-                    ? 'profile'
-                    : 'dashboard';
       return {
         zone: 'admin',
         customerTab: 'store',
         ambassadorTab: 'overview',
-        adminTab,
+        adminTab: parseAdminTab(sub),
         rawPath,
+        productId: null,
+        refCode: rawRef,
       };
     }
     if (cleanHash === 'ambassador' || cleanHash.startsWith('ambassador/')) {
@@ -195,15 +221,8 @@ export function parseCurrentLocation(): ResolvedRoute {
         ambassadorTab,
         adminTab: 'dashboard',
         rawPath,
-      };
-    }
-    if (cleanHash === 'ecosystem' || cleanHash === 'b2a-impact' || cleanHash === 'ambassadors') {
-      return {
-        zone: 'ambassador',
-        customerTab: 'store',
-        ambassadorTab: AMBASSADOR_SEGMENT_MAP[cleanHash] ?? 'overview',
-        adminTab: 'dashboard',
-        rawPath,
+        productId: null,
+        refCode: rawRef,
       };
     }
     if (cleanHash in CUSTOMER_ONLY_SEGMENT_MAP) {
@@ -213,6 +232,8 @@ export function parseCurrentLocation(): ResolvedRoute {
         ambassadorTab: 'overview',
         adminTab: 'dashboard',
         rawPath,
+        productId: parsedProductId,
+        refCode: rawRef,
       };
     }
   }
@@ -227,6 +248,8 @@ export function parseCurrentLocation(): ResolvedRoute {
       ambassadorTab: 'overview',
       adminTab: 'dashboard',
       rawPath,
+      productId: parsedProductId,
+      refCode: rawRef,
     };
   }
 
@@ -237,31 +260,21 @@ export function parseCurrentLocation(): ResolvedRoute {
       ambassadorTab: 'overview',
       adminTab: 'dashboard',
       rawPath,
+      productId: null,
+      refCode: rawRef,
     };
   }
 
   if (lowerPath === '/admin' || lowerPath.startsWith('/admin/')) {
     const sub = lowerPath.slice('/admin'.length).replace(/^\/+/, '');
-    const adminTab: AdminTab =
-      sub === 'products'
-        ? 'products'
-        : sub === 'orders'
-          ? 'orders'
-          : sub === 'ambassadors'
-            ? 'ambassadors'
-            : sub === 'users'
-              ? 'users'
-              : sub === 'gift-requests' || sub === 'gifts'
-                ? 'gift-requests'
-                : sub === 'profile'
-                  ? 'profile'
-                  : 'dashboard';
     return {
       zone: 'admin',
       customerTab: 'store',
       ambassadorTab: 'overview',
-      adminTab,
+      adminTab: parseAdminTab(sub),
       rawPath,
+      productId: null,
+      refCode: rawRef,
     };
   }
 
@@ -274,26 +287,27 @@ export function parseCurrentLocation(): ResolvedRoute {
       ambassadorTab,
       adminTab: 'dashboard',
       rawPath,
+      productId: null,
+      refCode: rawRef,
     };
   }
 
-  // B2A / Ecosystem / Ambassador top-level aliases belong strictly to AMBASSADOR zone
+  // Public customer storefront B2A showcase routes
   if (
     lowerPath === '/ecosystem' ||
     lowerPath === '/b2a-impact' ||
     lowerPath === '/b2a' ||
-    lowerPath === '/ambassadors' ||
-    lowerPath === '/store/ecosystem' ||
-    lowerPath === '/store/b2a-impact' ||
-    lowerPath === '/store/ambassadors'
+    lowerPath === '/ambassadors'
   ) {
-    const seg = lowerPath.split('/').filter(Boolean).pop() ?? 'overview';
+    const seg = lowerPath.replace(/^\/+/, '');
     return {
-      zone: 'ambassador',
-      customerTab: 'store',
-      ambassadorTab: AMBASSADOR_SEGMENT_MAP[seg] ?? 'overview',
+      zone: 'customer',
+      customerTab: CUSTOMER_ONLY_SEGMENT_MAP[seg] ?? 'store',
+      ambassadorTab: 'overview',
       adminTab: 'dashboard',
       rawPath,
+      productId: parsedProductId,
+      refCode: rawRef,
     };
   }
 
@@ -312,6 +326,8 @@ export function parseCurrentLocation(): ResolvedRoute {
       ambassadorTab: 'overview',
       adminTab: 'dashboard',
       rawPath,
+      productId: parsedProductId,
+      refCode: rawRef,
     };
   }
 
@@ -323,6 +339,8 @@ export function parseCurrentLocation(): ResolvedRoute {
       ambassadorTab: 'overview',
       adminTab: 'dashboard',
       rawPath,
+      productId: parsedProductId,
+      refCode: rawRef,
     };
   }
 
@@ -332,6 +350,8 @@ export function parseCurrentLocation(): ResolvedRoute {
     ambassadorTab: 'overview',
     adminTab: 'dashboard',
     rawPath,
+    productId: null,
+    refCode: rawRef,
   };
 }
 

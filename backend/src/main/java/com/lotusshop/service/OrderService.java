@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -87,8 +88,11 @@ public class OrderService {
     }
 
     // [FIX SQA-BUG-04] Fail-closed lookup (McCabe V(G) = 1); invalid/blank/special-char phones throw 400
-    public List<OrderResponse> lookupByPhone(String phone) {
-        return orderRepository.findByCustomerPhoneOrderByCreatedAtDesc(normalizePhone(phone)).stream()
+    public List<OrderResponse> lookupByPhone(String phone, String orderCode) {
+        String normalizedPhone = normalizePhone(phone);
+        String codeFilter = orderCode == null ? "" : orderCode.trim().toUpperCase(Locale.ROOT);
+        return orderRepository.findByCustomerPhoneOrderByCreatedAtDesc(normalizedPhone).stream()
+                .filter(o -> codeFilter.isEmpty() || o.getOrderCode().toUpperCase(Locale.ROOT).contains(codeFilter))
                 .map(OrderResponse::from)
                 .toList();
     }
@@ -96,13 +100,21 @@ public class OrderService {
     public List<OrderResponse> getOrdersOfAuthenticatedUser(String username) {
         AppUser user = appUserRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new AccessDeniedException("Không xác định được tài khoản người dùng"));
-        List<Order> owned = orderRepository.findByOwnerUsernameOrderByCreatedAtDesc(user.getUsername());
-        if (owned.isEmpty() && user.getPhone() != null && !user.getPhone().isBlank()) {
-            return orderRepository.findByCustomerPhoneOrderByCreatedAtDesc(user.getPhone()).stream()
-                    .map(OrderResponse::from)
-                    .toList();
+        Map<Long, Order> merged = new LinkedHashMap<>();
+        for (Order o : orderRepository.findByOwnerUsernameOrderByCreatedAtDesc(user.getUsername())) {
+            merged.put(o.getId(), o);
         }
-        return owned.stream().map(OrderResponse::from).toList();
+        if (user.getPhone() != null && !user.getPhone().isBlank()) {
+            for (Order o : orderRepository.findByCustomerPhoneOrderByCreatedAtDesc(user.getPhone())) {
+                if (o.getOwnerUsername() == null) {
+                    merged.putIfAbsent(o.getId(), o);
+                }
+            }
+        }
+        return merged.values().stream()
+                .sorted(Comparator.comparing(Order::getCreatedAt).reversed())
+                .map(OrderResponse::from)
+                .toList();
     }
 
     @Transactional
@@ -135,7 +147,7 @@ public class OrderService {
             Long productId = entry.getKey();
             Integer qty = entry.getValue();
 
-            Product product = productRepository.findById(productId)
+            Product product = productRepository.findByIdForUpdate(productId)
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm ID: " + productId));
 
             if (product.getStock() < qty) {
@@ -168,8 +180,11 @@ public class OrderService {
                     .filter(Ambassador::isActive)
                     .orElseThrow(() -> new BusinessException("Mã Đại sứ \"" + ambCode + "\" không hợp lệ hoặc đã ngừng hoạt động"));
 
-            // [FIX SQA-BUG-06A] Block Self-Referral fraud (matching phone OR matching logged-in ambassador account)
-            boolean samePhone = normalizedPhone.equals(resolvedAmbassador.getPhone());
+            // [FIX SQA-BUG-06A] Block Self-Referral fraud (matching normalized phone OR matching logged-in ambassador account)
+            String ambassadorPhone = resolvedAmbassador.getPhone() == null
+                    ? ""
+                    : resolvedAmbassador.getPhone().trim().replaceAll("\\s+", "");
+            boolean samePhone = normalizedPhone.equals(ambassadorPhone);
             boolean sameAccount = currentUser != null
                     && currentUser.getAmbassadorCode() != null
                     && currentUser.getAmbassadorCode().equalsIgnoreCase(resolvedAmbassador.getCode());
@@ -292,7 +307,7 @@ public class OrderService {
     private void restoreStock(Order order) {
         for (OrderItem item : order.getItems()) {
             if (item.getProductId() != null) {
-                productRepository.findById(item.getProductId()).ifPresent(product -> {
+                productRepository.findByIdForUpdate(item.getProductId()).ifPresent(product -> {
                     product.setStock(product.getStock() + item.getQuantity());
                     productRepository.save(product);
                 });

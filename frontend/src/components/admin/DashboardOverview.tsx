@@ -6,9 +6,12 @@ import {
   BarChart3,
   DollarSign,
   Package,
+  RotateCcw,
   ShoppingCart,
+  Tag,
   Users,
 } from 'lucide-react';
+import { api } from '../../api/client';
 import {
   AdminAmbassador,
   AdminUser,
@@ -18,18 +21,29 @@ import {
   Product,
 } from '../../types';
 import { formatDateTime, formatVND, ORDER_STATUS_META } from '../../utils/format';
+import { ConfirmModal } from '../ConfirmModal';
 
 interface DashboardOverviewProps {
   summary: DashboardSummary | null;
   products: Product[];
   orders: Order[];
+  vouchersCount?: number;
   ambassadors: AdminAmbassador[];
   users: AdminUser[];
   loading: boolean;
+  onDataChanged?: () => Promise<void> | void;
+  notify?: (
+    type: 'success' | 'error' | 'warning' | 'info',
+    title: string,
+    description?: string
+  ) => void;
   onJumpToProducts: () => void;
+  onJumpToLowStock?: () => void;
   onJumpToOrders: () => void;
+  onJumpToOrdersByStatus?: (status: OrderStatus) => void;
   onJumpToAmbassadors: () => void;
   onJumpToUsers: () => void;
+  onJumpToVouchers?: () => void;
 }
 
 type ChartMode = 'daily' | 'category';
@@ -38,15 +52,41 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   summary,
   products,
   orders,
+  vouchersCount = 0,
   ambassadors,
   users,
   loading,
+  onDataChanged,
+  notify,
   onJumpToProducts,
+  onJumpToLowStock,
   onJumpToOrders,
+  onJumpToOrdersByStatus,
   onJumpToAmbassadors,
   onJumpToUsers,
+  onJumpToVouchers,
 }) => {
   const [chartMode, setChartMode] = useState<ChartMode>('daily');
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resettingSeed, setResettingSeed] = useState(false);
+
+  const handleResetSeed = async () => {
+    setResettingSeed(true);
+    try {
+      const res = await api.resetSeedData();
+      await onDataChanged?.();
+      notify?.('success', 'Đã khôi phục dữ liệu mẫu QA', res.message);
+      setResetConfirmOpen(false);
+    } catch (err) {
+      notify?.(
+        'error',
+        'Không thể khôi phục dữ liệu mẫu',
+        err instanceof Error ? err.message : 'Vui lòng kiểm tra cấu hình app.seed.reset-enabled'
+      );
+    } finally {
+      setResettingSeed(false);
+    }
+  };
 
   if (loading || !summary) {
     return (
@@ -181,8 +221,37 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <p className="mt-2 text-xs text-[#6f6d78]">
             Tổng {totalUsersCount} tài khoản • {totalAmbassadorsCount} đối tác B2A2C
           </p>
+          {onJumpToVouchers && (
+            <button
+              type="button"
+              onClick={onJumpToVouchers}
+              className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#5e27f7] hover:underline"
+            >
+              <Tag className="h-3 w-3" />
+              <span>
+                {summary.activeVouchers ?? 0}/{summary.totalVouchers ?? vouchersCount} Voucher đang mở →
+              </span>
+            </button>
+          )}
         </div>
       </section>
+
+      {summary.seedResetEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#fde68a] bg-[#fff8db] px-5 py-3 text-xs text-[#8a6100]">
+          <span>
+            <strong>Môi trường QA / Demo:</strong> Có thể khôi phục toàn bộ sản phẩm, đơn hàng &amp;
+            đại sứ về bộ dữ liệu mẫu ban đầu.
+          </span>
+          <button
+            type="button"
+            onClick={() => setResetConfirmOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#14121a] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#5e27f7]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Khôi phục Dữ liệu Mẫu QA</span>
+          </button>
+        </div>
+      )}
 
       {/* BLOCK 2: FULL-WIDTH REVENUE & ORDERS ANALYTICS CHART (Stacked Vertically) */}
       <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-[0_2px_10px_rgba(20,18,26,0.03)]">
@@ -347,9 +416,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               const meta = ORDER_STATUS_META[st];
               const count = summary.statusCounts[st] ?? 0;
               return (
-                <div
+                <button
                   key={st}
-                  className="flex items-center justify-between rounded-xl border border-gray-200/80 bg-[#f7f7f9] px-3.5 py-2.5"
+                  type="button"
+                  onClick={() =>
+                    onJumpToOrdersByStatus ? onJumpToOrdersByStatus(st) : onJumpToOrders()
+                  }
+                  className="flex items-center justify-between rounded-xl border border-gray-200/80 bg-[#f7f7f9] px-3.5 py-2.5 text-left transition hover:border-[#5e27f7]/40"
                 >
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
@@ -360,7 +433,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <span className="font-display text-lg font-semibold text-[#14121a]">
                     {count}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -374,7 +447,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </h3>
             <button
               type="button"
-              onClick={onJumpToProducts}
+              onClick={onJumpToLowStock ?? onJumpToProducts}
               className="text-xs font-medium text-[#5e27f7] hover:underline"
             >
               Xem kho →
@@ -496,6 +569,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </div>
         )}
       </section>
+
+      <ConfirmModal
+        open={resetConfirmOpen}
+        title="Khôi phục Dữ liệu Mẫu QA?"
+        description="Toàn bộ đơn hàng, sản phẩm, đại sứ và voucher sẽ được đưa về trạng thái chuẩn ban đầu."
+        confirmText="Khôi phục ngay"
+        cancelText="Hủy"
+        variant="primary"
+        isLoading={resettingSeed}
+        onCancel={() => setResetConfirmOpen(false)}
+        onConfirm={() => void handleResetSeed()}
+      />
     </div>
   );
 };

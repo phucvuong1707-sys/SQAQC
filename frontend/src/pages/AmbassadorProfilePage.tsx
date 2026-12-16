@@ -5,12 +5,16 @@ import {
   CheckCircle2,
   Coins,
   Copy,
+  Download,
   Edit3,
   Gift,
+  KeyRound,
+  Link2,
   Mail,
   Phone,
   RefreshCw,
   Save,
+  Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -29,6 +33,8 @@ import {
   Product,
 } from '../types';
 import {
+  buildReferralLink,
+  DEFAULT_GIFT_COMMISSION_RATE,
   FALLBACK_PRODUCT_IMAGE,
   formatDateTime,
   formatVND,
@@ -69,6 +75,14 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
   const [saving, setSaving] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [orderFilter, setOrderFilter] = useState<OrderFilter>('ALL');
+  const [orderSearch, setOrderSearch] = useState('');
+
+  // Password modal state
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const [name, setName] = useState('');
   const [segment, setSegment] = useState('');
@@ -97,9 +111,17 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
 
   const filteredOrders = useMemo(() => {
     const list = dashboard?.referredOrders ?? [];
-    if (orderFilter === 'ALL') return list;
-    return list.filter((o) => o.status === orderFilter);
-  }, [dashboard?.referredOrders, orderFilter]);
+    const q = orderSearch.trim().toLowerCase();
+    return list.filter((o) => {
+      if (orderFilter !== 'ALL' && o.status !== orderFilter) return false;
+      if (!q) return true;
+      return (
+        o.orderCode.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.customerPhone.includes(q)
+      );
+    });
+  }, [dashboard?.referredOrders, orderFilter, orderSearch]);
 
   const handleCopyCode = () => {
     if (!amb) return;
@@ -111,6 +133,67 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
       `Khách hàng nhập mã này sẽ nhận ưu đãi -${amb.partnerDiscountRate}% và ghi nhận hoa hồng ${amb.commissionRate}%.`
     );
     window.setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const handleCopyReferralLink = () => {
+    if (!amb) return;
+    const url = buildReferralLink(amb.code);
+    void navigator.clipboard?.writeText(url);
+    notify('success', `Đã sao chép Link giới thiệu ${amb.code}`, url);
+  };
+
+  const handleExportOrdersCsv = () => {
+    if (!amb || filteredOrders.length === 0) {
+      notify('info', 'Không có đơn hàng để xuất CSV');
+      return;
+    }
+    const header = ['MaDon', 'KhachHang', 'SDT', 'ThucThu', 'TrangThai', 'HoaHong', 'NgayTao'];
+    const rows = filteredOrders.map((o) => [
+      o.orderCode,
+      `"${o.customerName.replace(/"/g, '""')}"`,
+      o.customerPhone,
+      o.finalTotal,
+      o.status,
+      o.commissionAmount,
+      o.createdAt,
+    ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `ho-so-${amb.code.toLowerCase()}-orders.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    notify('success', 'Đã xuất CSV đơn hàng giới thiệu');
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPassword || !newPassword) {
+      notify('warning', 'Thiếu mật khẩu', 'Nhập mật khẩu hiện tại và mật khẩu mới.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      notify('warning', 'Mật khẩu quá ngắn', 'Mật khẩu mới tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      notify('warning', 'Mật khẩu xác nhận chưa khớp');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await api.changePassword({ currentPassword, newPassword });
+      notify('success', 'Đã đổi mật khẩu tài khoản thành công');
+      setPasswordModalOpen(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } catch (err) {
+      notify('error', 'Đổi mật khẩu thất bại', err instanceof Error ? err.message : 'Vui lòng kiểm tra lại');
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   const toggleCuratedProduct = (productId: number) => {
@@ -150,7 +233,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
         phone: trimmedPhone,
         email: email.trim(),
         bio: bio.trim(),
-        avatarUrl: avatarUrl.trim() || undefined,
+        avatarUrl: avatarUrl.trim(),
         curatedProductIds: curatedIds,
       });
       await onRefreshDashboard();
@@ -176,7 +259,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
 
   if (loading && !dashboard) {
     return (
-      <div className="rounded-[26px] border-2 border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+      <div className="rounded-[26px] ring-1 ring-[#ecebf0] bg-white p-10 text-center text-sm text-[#6f6d78]">
         Đang tải Hồ sơ Đại sứ từ cơ sở dữ liệu...
       </div>
     );
@@ -184,7 +267,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
 
   if (!amb || !dashboard) {
     return (
-      <div className="rounded-[26px] border-2 border-slate-300 bg-white p-10 text-center space-y-3">
+      <div className="rounded-[26px] ring-1 ring-[#ecebf0] bg-white p-10 text-center space-y-3">
         <p className="text-base font-semibold text-[#14121a]">
           Không tìm thấy hồ sơ Đại sứ cho tài khoản @{currentUser.username}
         </p>
@@ -205,7 +288,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
   return (
     <div className="space-y-8 pb-6">
       {/* SECTION 1: PROFILE IDENTITY HERO */}
-      <section className="rounded-[28px] border-2 border-slate-300 bg-white overflow-hidden shadow-sm">
+      <section className="rounded-[28px] ring-1 ring-[#ecebf0] bg-white overflow-hidden shadow-sm">
         <div
           className="px-6 py-7 sm:px-8 text-white"
           style={{
@@ -261,11 +344,27 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
                 {copiedCode ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 <span>{copiedCode ? 'Đã sao chép' : `Mã ${amb.code}`}</span>
               </button>
+              <button
+                type="button"
+                onClick={handleCopyReferralLink}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25"
+              >
+                <Link2 className="h-4 w-4" />
+                <span>Link (?ref)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25"
+              >
+                <KeyRound className="h-4 w-4" />
+                <span>Đổi mật khẩu</span>
+              </button>
               {!editing ? (
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
-                  className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white border border-white/30 transition hover:bg-white/25"
+                  className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25"
                 >
                   <Edit3 className="h-4 w-4" />
                   Chỉnh sửa hồ sơ
@@ -274,7 +373,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
                 <button
                   type="button"
                   onClick={handleCancelEdit}
-                  className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white border border-white/30 transition hover:bg-white/25"
+                  className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25"
                 >
                   <X className="h-4 w-4" />
                   Hủy chỉnh sửa
@@ -285,9 +384,9 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
         </div>
 
         {/* Live Contact & Policy Strip */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 bg-[#f7f7f9] border-t border-slate-200">
-          <div className="rounded-2xl border-2 border-slate-300 bg-white p-4">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-6 bg-[#f7f7f9] border-t border-[#ecebf0]">
+          <div className="rounded-2xl ring-1 ring-[#ecebf0] bg-white p-4">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6f6d78]">
               Email liên hệ
             </p>
             <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-[#14121a] break-all">
@@ -295,8 +394,8 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
               {amb.email}
             </p>
           </div>
-          <div className="rounded-2xl border-2 border-slate-300 bg-white p-4">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+          <div className="rounded-2xl ring-1 ring-[#ecebf0] bg-white p-4">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6f6d78]">
               Số điện thoại
             </p>
             <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-[#14121a] font-mono">
@@ -304,8 +403,8 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
               {amb.phone}
             </p>
           </div>
-          <div className="rounded-2xl border-2 border-slate-300 bg-white p-4">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+          <div className="rounded-2xl ring-1 ring-[#ecebf0] bg-white p-4">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6f6d78]">
               Tỷ lệ Hoa hồng / Ưu đãi
             </p>
             <p className="mt-1.5 flex items-center gap-2 text-sm font-extrabold text-[#5e27f7]">
@@ -313,8 +412,8 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
               {amb.commissionRate}% hoa hồng • -{amb.partnerDiscountRate}% khách
             </p>
           </div>
-          <div className="rounded-2xl border-2 border-slate-300 bg-white p-4">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+          <div className="rounded-2xl ring-1 ring-[#ecebf0] bg-white p-4">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6f6d78]">
               Góc Tuyển Chọn
             </p>
             <p className="mt-1.5 flex items-center gap-2 text-sm font-extrabold text-[#14121a]">
@@ -326,18 +425,18 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
 
         {/* Bio display (when not editing) */}
         {!editing && (
-          <div className="px-6 py-5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="px-6 py-5 bg-white border-t border-[#ecebf0] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#6f6d78]">
                 Giới thiệu Đại sứ
               </p>
-              <p className="mt-1 text-sm text-slate-700 leading-relaxed">{amb.bio}</p>
+              <p className="mt-1 text-sm text-[#3a3745] leading-relaxed">{amb.bio}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => onNavigateTab('b2a-impact')}
-                className="rounded-xl border-2 border-slate-300 bg-[#f7f7f9] px-3.5 py-2 text-xs font-bold text-[#14121a] hover:border-[#5e27f7] transition"
+                className="rounded-xl ring-1 ring-[#e2e1e8] bg-[#f7f7f9] px-3.5 py-2 text-xs font-bold text-[#14121a] hover:ring-[#5e27f7] transition"
               >
                 Xem Hiệu quả B2A
               </button>
@@ -521,46 +620,46 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
 
       {/* SECTION 3: LIVE DB FINANCIAL KPI STRIP */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+        <div className="rounded-2xl ring-1 ring-[#ecebf0] bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold text-[#6f6d78]">
             <span>Doanh thu hoàn thành</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
           <p className="mt-2 font-display text-2xl font-extrabold text-[#14121a]">
             {formatVND(dashboard.completedNetRevenue)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[#6f6d78]">
             {dashboard.completedOrdersCount} đơn hoàn thành / {dashboard.totalReferredOrders} tổng đơn
           </p>
         </div>
 
-        <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+        <div className="rounded-2xl ring-1 ring-[#ecebf0] bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold text-[#6f6d78]">
             <span>Hoa hồng bán lẻ ({amb.commissionRate}%)</span>
             <Coins className="h-4 w-4 text-[#5e27f7]" />
           </div>
           <p className="mt-2 font-display text-2xl font-extrabold text-[#5e27f7]">
             {formatVND(dashboard.earnedCommission)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[#6f6d78]">
             Chờ đối soát: {formatVND(dashboard.pendingCommission)} ({dashboard.pendingOrdersCount} đơn)
           </p>
         </div>
 
-        <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>Hoa hồng Set Quà B2B (8%)</span>
+        <div className="rounded-2xl ring-1 ring-[#ecebf0] bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold text-[#6f6d78]">
+            <span>Hoa hồng Set Quà B2B ({DEFAULT_GIFT_COMMISSION_RATE}%)</span>
             <Gift className="h-4 w-4 text-[#fa7921]" />
           </div>
           <p className="mt-2 font-display text-2xl font-extrabold text-[#fa7921]">
             {formatVND(dashboard.giftServiceCommission)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {dashboard.referredGiftRequests.length} dự án Set Quà gắn mã {amb.code}
+          <p className="mt-1 text-xs text-[#6f6d78]">
+            Chờ chốt: {formatVND(dashboard.pendingGiftCommission ?? 0)} ({dashboard.referredGiftRequests.length} dự án)
           </p>
         </div>
 
-        <div className="rounded-2xl border-2 border-[#14121a] bg-[#14121a] p-5 text-white shadow-sm">
+        <div className="rounded-2xl bg-[#14121a] p-5 text-white shadow-sm">
           <div className="flex items-center justify-between text-xs font-bold text-white/75">
             <span>Tổng quỹ hoa hồng khả dụng</span>
             <Sparkles className="h-4 w-4 text-[#ffce2b]" />
@@ -569,45 +668,66 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
             {formatVND(dashboard.totalPayoutEligible)}
           </p>
           <p className="mt-1 text-xs text-white/70">
-            Cộng gộp hoa hồng bán lẻ đã chốt + Set Quà
+            Cộng gộp hoa hồng bán lẻ đã chốt + Set Quà hoàn thành
           </p>
         </div>
       </section>
 
       {/* SECTION 4: LIVE REFERRAL ORDERS & GIFT SET PROJECTS FROM DB */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-[26px] border-2 border-slate-300 bg-white p-6 shadow-sm space-y-4">
+        <div className="lg:col-span-2 rounded-[26px] ring-1 ring-[#ecebf0] bg-white p-6 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-bold text-[#14121a]">
                 Lịch Sử Đơn Hàng Qua Mã {amb.code} ({filteredOrders.length})
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#6f6d78]">
                 Dữ liệu thời gian thực từ cơ sở dữ liệu — hoa hồng chỉ chốt trên đơn Hoàn thành
               </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {(['ALL', 'COMPLETED', 'PENDING', 'SHIPPING', 'CANCELLED'] as OrderFilter[]).map(
-                (st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setOrderFilter(st)}
-                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                      orderFilter === st
-                        ? 'bg-[#14121a] text-white'
-                        : 'bg-[#f7f7f9] text-slate-600 border border-slate-300 hover:bg-slate-200'
-                    }`}
-                  >
-                    {st === 'ALL' ? 'Tất cả' : ORDER_STATUS_META[st].label}
-                  </button>
-                )
-              )}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9e9ca8]" />
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Tìm mã đơn / khách..."
+                  className="w-40 rounded-full border border-[#e2e1e8] bg-[#f7f7f9] py-1.5 pl-8 pr-3 text-xs text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleExportOrdersCsv}
+                className="inline-flex items-center gap-1 rounded-full bg-[#f7f7f9] px-3 py-1.5 text-xs font-semibold text-[#14121a] ring-1 ring-[#e2e1e8] hover:ring-[#5e27f7]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>CSV</span>
+              </button>
             </div>
           </div>
 
+          <div className="flex flex-wrap gap-1.5">
+            {(['ALL', 'PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED'] as OrderFilter[]).map(
+              (st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setOrderFilter(st)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                    orderFilter === st
+                      ? 'bg-[#14121a] text-white'
+                      : 'bg-[#f7f7f9] text-[#6f6d78] ring-1 ring-[#ecebf0] hover:text-[#14121a]'
+                  }`}
+                >
+                  {st === 'ALL' ? 'Tất cả' : ORDER_STATUS_META[st].label}
+                </button>
+              )
+            )}
+          </div>
+
           {filteredOrders.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-[#f7f7f9] p-8 text-center text-sm text-slate-500">
+            <div className="rounded-2xl border border-dashed border-[#d8d6e2] bg-[#f7f7f9] p-8 text-center text-sm text-[#6f6d78]">
               Chưa có đơn hàng nào ở trạng thái này.
             </div>
           ) : (
@@ -617,7 +737,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
                 return (
                   <div
                     key={order.id}
-                    className="rounded-2xl border-2 border-slate-200 bg-[#f7f7f9] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="rounded-2xl ring-1 ring-[#ecebf0] bg-[#f7f7f9] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -629,17 +749,17 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
                         >
                           {meta.label}
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-[#6f6d78]">
                           {formatDateTime(order.createdAt)}
                         </span>
                       </div>
                       <p className="text-sm font-bold text-[#14121a]">{order.customerName}</p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[#6f6d78]">
                         {order.items.length} sản phẩm • Thực thu {formatVND(order.finalTotal)}
                       </p>
                     </div>
                     <div className="text-left sm:text-right shrink-0">
-                      <p className="text-[11px] font-semibold text-slate-500">Hoa hồng ghi nhận</p>
+                      <p className="text-[11px] font-semibold text-[#6f6d78]">Hoa hồng ghi nhận</p>
                       <p className="font-display text-base font-extrabold text-emerald-700">
                         {formatVND(order.commissionAmount)}
                       </p>
@@ -653,13 +773,13 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
 
         {/* Gift Set Projects & Curated Storefront Quick View */}
         <div className="space-y-6">
-          <div className="rounded-[26px] border-2 border-slate-300 bg-white p-6 shadow-sm space-y-4">
+          <div className="rounded-[26px] ring-1 ring-[#ecebf0] bg-white p-6 shadow-sm space-y-4">
             <h2 className="font-display text-lg font-bold text-[#14121a] flex items-center gap-2">
               <Gift className="h-5 w-5 text-[#fa7921]" />
               Dự án Set Quà ({dashboard.referredGiftRequests.length})
             </h2>
             {dashboard.referredGiftRequests.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-slate-300 bg-[#f7f7f9] p-5 text-center text-xs text-slate-500">
+              <p className="rounded-2xl border border-dashed border-[#d8d6e2] bg-[#f7f7f9] p-5 text-center text-xs text-[#6f6d78]">
                 Chưa có dự án Set Quà B2B nào gắn mã {amb.code}.
               </p>
             ) : (
@@ -669,7 +789,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
                   return (
                     <div
                       key={g.id}
-                      className="rounded-2xl border-2 border-slate-200 bg-[#f7f7f9] p-3.5 space-y-1.5"
+                      className="rounded-2xl ring-1 ring-[#ecebf0] bg-[#f7f7f9] p-3.5 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-extrabold text-[#14121a]">
@@ -684,7 +804,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
                       <p className="text-xs font-bold text-[#14121a]">
                         {g.organizationName || g.requesterName}
                       </p>
-                      <p className="text-[11px] text-slate-600">
+                      <p className="text-[11px] text-[#6f6d78]">
                         {g.quantity} set • {g.occasion}
                       </p>
                       <p className="text-xs font-extrabold text-[#fa7921]">
@@ -697,7 +817,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
             )}
           </div>
 
-          <div className="rounded-[26px] border-2 border-slate-300 bg-white p-6 shadow-sm space-y-4">
+          <div className="rounded-[26px] ring-1 ring-[#ecebf0] bg-white p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-lg font-bold text-[#14121a] flex items-center gap-2">
                 <ShoppingBag className="h-5 w-5 text-[#5e27f7]" />
@@ -715,7 +835,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
               {curatedProducts.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center gap-3 rounded-xl border border-slate-200 bg-[#f7f7f9] p-2.5"
+                  className="flex items-center gap-3 rounded-xl ring-1 ring-[#ecebf0] bg-[#f7f7f9] p-2.5"
                 >
                   <img
                     src={p.imageUrl}
@@ -727,7 +847,7 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-bold text-[#14121a]">{p.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-[#6f6d78]">
                       {formatVND(p.price)} • Kho: {p.stock}
                     </p>
                   </div>
@@ -737,6 +857,82 @@ export const AmbassadorProfilePage: React.FC<AmbassadorProfilePageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Change Password Modal */}
+      {passwordModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#100d1c]/60 p-4 backdrop-blur-sm"
+          onClick={() => setPasswordModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Đổi mật khẩu tài khoản Đại sứ"
+            className="w-full max-w-md rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#ecebf0] pb-3">
+              <h3 className="font-display text-lg font-semibold text-[#14121a]">
+                Đổi mật khẩu tài khoản
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(false)}
+                className="rounded-full p-1.5 text-[#6f6d78] hover:bg-[#f7f7f9]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="mt-4 space-y-3" noValidate>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                  Mật khẩu hiện tại *
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                  Mật khẩu mới (≥ 6 ký tự) *
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                  Xác nhận mật khẩu mới *
+                </label>
+                <input
+                  type="password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="btn-outline-pill !py-2 !text-xs"
+                >
+                  Hủy
+                </button>
+                <button type="submit" disabled={savingPassword} className="btn-violet !py-2 !text-xs">
+                  {savingPassword ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

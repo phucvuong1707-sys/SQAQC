@@ -1,27 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Award,
   CheckCircle2,
+  CreditCard,
   Crosshair,
   MapPin,
   Minus,
   Plus,
+  QrCode,
   ShoppingBag,
   Tag,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../../api/client';
 import { AddressMapPickerModal } from './AddressMapPickerModal';
 import {
   Ambassador,
+  AuthUser,
   CartItem,
   Order,
   Product,
   Voucher,
   VoucherValidateResponse,
 } from '../../types';
-import { FALLBACK_PRODUCT_IMAGE, formatVND } from '../../utils/format';
+import {
+  computeAmbassadorDiscount,
+  FALLBACK_PRODUCT_IMAGE,
+  formatVND,
+} from '../../utils/format';
 
 interface CartDrawerProps {
   open: boolean;
@@ -30,6 +39,8 @@ interface CartDrawerProps {
   products: Product[];
   vouchers: Voucher[];
   ambassadors: Ambassador[];
+  currentUser?: AuthUser | null;
+  onUserUpdated?: (user: AuthUser) => void;
   selectedAmbassador: Ambassador | null;
   onSelectAmbassador: (amb: Ambassador | null) => void;
   subtotal: number;
@@ -52,6 +63,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   products,
   vouchers,
   ambassadors,
+  currentUser = null,
+  onUserUpdated,
   selectedAmbassador,
   onSelectAmbassador,
   subtotal,
@@ -65,6 +78,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [saveAsDefaultAddress, setSaveAsDefaultAddress] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'BANK_QR'>('COD');
+  const [completedPaymentMethod, setCompletedPaymentMethod] = useState<'COD' | 'BANK_QR'>('COD');
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
   const [pinnedCoords, setPinnedCoords] = useState<{ lat: number; lng: number } | null>(null);
 
@@ -89,16 +105,43 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     setAmbassadorError(null);
   }, [selectedAmbassador]);
 
+  useEffect(() => {
+    if (!open || !currentUser) return;
+    setCustomerName((prev) => (prev.trim() ? prev : currentUser.fullName || ''));
+    setCustomerPhone((prev) => (prev.trim() ? prev : currentUser.phone || ''));
+    setCustomerAddress((prev) => (prev.trim() ? prev : currentUser.defaultAddress || ''));
+  }, [open, currentUser]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !mapPickerOpen) {
+        setCompletedOrder(null);
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, mapPickerOpen, onClose]);
+
   const productMap = new Map(products.map((p) => [p.id, p]));
+  const activeVouchers = vouchers.filter((v) => v.active);
   const trimmedAmbCode = ambassadorCodeInput.trim().toUpperCase();
   const liveMatchedAmbassador =
     trimmedAmbCode
       ? ambassadors.find((a) => a.active && a.code.toUpperCase() === trimmedAmbCode) ?? null
       : null;
+  const isAmbassadorInputInvalid = Boolean(trimmedAmbCode) && !liveMatchedAmbassador;
+  const isSelfReferral = Boolean(
+    currentUser?.ambassadorCode &&
+      liveMatchedAmbassador &&
+      currentUser.ambassadorCode.toUpperCase() === liveMatchedAmbassador.code.toUpperCase()
+  );
   const isAmbassadorConfirmed =
     Boolean(selectedAmbassador) &&
     selectedAmbassador?.code.toUpperCase() === trimmedAmbCode;
-  const matchedAmbassador = selectedAmbassador ?? liveMatchedAmbassador;
+  // Text input is the single source of truth so a stale selectedAmbassador is never sent when text changed
+  const matchedAmbassador = trimmedAmbCode ? liveMatchedAmbassador : null;
 
   const handleConfirmAmbassador = () => {
     const code = ambassadorCodeInput.trim().toUpperCase();
@@ -113,10 +156,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       notify('warning', 'Mã Đại sứ không hợp lệ', `Không tìm thấy mã "${code}" trong hệ thống.`);
       return;
     }
+    if (
+      currentUser?.ambassadorCode &&
+      currentUser.ambassadorCode.toUpperCase() === found.code.toUpperCase()
+    ) {
+      setAmbassadorError('Bạn không thể tự áp mã Đại sứ của chính tài khoản mình.');
+      notify('warning', 'Không hỗ trợ tự giới thiệu', 'Hệ thống chặn áp mã Đại sứ của chính bạn.');
+      return;
+    }
     setAmbassadorCodeInput(found.code);
     setAmbassadorError(null);
     onSelectAmbassador(found);
-    const estDiscount = Math.min(50000, Math.round((subtotal * found.partnerDiscountRate) / 100));
+    const estDiscount = computeAmbassadorDiscount(subtotal, found.partnerDiscountRate);
     notify(
       'success',
       `Đã xác nhận mã ${found.code}`,
@@ -174,7 +225,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       const res = await api.validateVoucher(code, subtotal);
       setAppliedVoucher(res);
       setVoucherCodeInput(res.code);
-      notify('success', `Đã áp dụng mã ${res.code}`, res.description);
+      const currentAmbDiscount = matchedAmbassador
+        ? computeAmbassadorDiscount(subtotal, matchedAmbassador.partnerDiscountRate)
+        : 0;
+      if (currentAmbDiscount > res.discountAmount && matchedAmbassador) {
+        notify(
+          'warning',
+          `Đã áp dụng ${res.code} (thay cho ưu đãi Đại sứ)`,
+          `Lưu ý: Mã ${matchedAmbassador.code} đang giảm ${formatVND(currentAmbDiscount)}, lớn hơn ${formatVND(res.discountAmount)} của ${res.code}.`
+        );
+      } else {
+        notify('success', `Đã áp dụng mã ${res.code}`, res.description);
+      }
     } catch (err) {
       setAppliedVoucher(null);
       const msg = err instanceof ApiError ? err.message : 'Không thể áp dụng mã giảm giá';
@@ -221,14 +283,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       notify('warning', 'Giỏ hàng trống', 'Vui lòng chọn ít nhất một sản phẩm trước khi đặt hàng.');
       return;
     }
+    if (isAmbassadorInputInvalid) {
+      setAmbassadorError('Mã Đại sứ không tồn tại hoặc đã tạm ngưng. Vui lòng sửa hoặc gỡ mã.');
+      notify('warning', 'Mã Đại sứ chưa hợp lệ', 'Vui lòng kiểm tra lại hoặc nhấn "Gỡ mã" trước khi đặt hàng.');
+      return;
+    }
+    if (isSelfReferral) {
+      setAmbassadorError('Không thể tự áp mã Đại sứ của chính tài khoản đang đăng nhập.');
+      notify('warning', 'Không thể tự giới thiệu', 'Vui lòng gỡ mã Đại sứ của chính bạn.');
+      return;
+    }
     if (!validateCheckoutForm()) return;
 
     setSubmitting(true);
     try {
+      const cleanName = customerName.trim();
+      const cleanPhone = customerPhone.trim().replace(/\s+/g, '');
+      const cleanAddress = customerAddress.trim();
+
       const created = await api.createOrder({
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim().replace(/\s+/g, ''),
-        customerAddress: customerAddress.trim(),
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        customerAddress: cleanAddress,
         voucherCode: appliedVoucher?.code ?? null,
         ambassadorCode: matchedAmbassador?.code ?? null,
         items: items.map((item) => ({
@@ -237,6 +313,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         })),
       });
 
+      if (saveAsDefaultAddress && currentUser && onUserUpdated) {
+        try {
+          const updatedProfile = await api.updateProfile({
+            fullName: cleanName,
+            phone: cleanPhone,
+            defaultAddress: cleanAddress,
+          });
+          onUserUpdated(updatedProfile);
+        } catch {
+          // Keep order completion smooth even if profile sync fails softly
+        }
+      }
+
+      setCompletedPaymentMethod(paymentMethod);
       setCompletedOrder(created);
       onClearCart();
       setAppliedVoucher(null);
@@ -258,10 +348,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   };
 
-  const partnerDiscountPreview =
-    !appliedVoucher && matchedAmbassador
-      ? Math.min(50000, Math.round((subtotal * matchedAmbassador.partnerDiscountRate) / 100))
-      : 0;
+  const rawPartnerDiscount = matchedAmbassador
+    ? computeAmbassadorDiscount(subtotal, matchedAmbassador.partnerDiscountRate)
+    : 0;
+  const partnerDiscountPreview = !appliedVoucher ? rawPartnerDiscount : 0;
+  const voucherSmallerThanPartner =
+    Boolean(appliedVoucher) &&
+    Boolean(matchedAmbassador) &&
+    (appliedVoucher?.discountAmount ?? 0) < rawPartnerDiscount;
 
   const discountAmount = appliedVoucher ? appliedVoucher.discountAmount : partnerDiscountPreview;
   const finalTotal = Math.max(0, subtotal - discountAmount);
@@ -347,6 +441,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
                 )}
                 <div className="flex justify-between">
+                  <span>Phương thức:</span>
+                  <span className="font-medium text-[#14121a]">
+                    {completedPaymentMethod === 'BANK_QR' ? 'Chuyển khoản QR' : 'COD khi nhận hàng'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
                   <span>Trạng thái:</span>
                   <span className="font-medium text-[#8a6100]">{completedOrder.statusLabel}</span>
                 </div>
@@ -355,6 +455,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span className="text-[#5e27f7]">{formatVND(completedOrder.finalTotal)}</span>
                 </div>
               </div>
+
+              {completedPaymentMethod === 'BANK_QR' && (
+                <div className="mt-3 w-full rounded-[16px] bg-[#f3eeff] p-3 text-left text-xs text-[#3a3745] ring-1 ring-[#e2d7ff]">
+                  <p className="font-semibold text-[#5e27f7]">Thông tin Chuyển khoản LotusShop</p>
+                  <p className="mt-1">Ngân hàng MB Bank • STK: <span className="font-mono font-semibold">090123456789</span></p>
+                  <p className="mt-0.5">
+                    Nội dung CK: <span className="font-mono font-bold text-[#14121a]">{completedOrder.orderCode}</span>
+                  </p>
+                </div>
+              )}
 
               <div className="mt-5 flex w-full flex-col gap-2">
                 <button
@@ -558,13 +668,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         {appliedVoucher
                           ? `Ghi nhận doanh số Đại sứ (đang ưu tiên voucher ${appliedVoucher.code})`
                           : `Giảm ${liveMatchedAmbassador.partnerDiscountRate}% (${formatVND(
-                              Math.min(
-                                50000,
-                                Math.round(
-                                  (subtotal * liveMatchedAmbassador.partnerDiscountRate) / 100
-                                )
+                              computeAmbassadorDiscount(
+                                subtotal,
+                                liveMatchedAmbassador.partnerDiscountRate
                               )
-                            )})`}
+                            )}, tối đa 50.000đ)`}
                       </p>
                     </div>
                     {isAmbassadorConfirmed ? (
@@ -621,24 +729,33 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {vouchers.map((v) => (
-                    <button
-                      key={v.code}
-                      type="button"
-                      onClick={() => {
-                        setVoucherCodeInput(v.code);
-                        void handleApplyVoucher(v.code);
-                      }}
-                      title={v.description}
-                      className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
-                        appliedVoucher?.code === v.code
-                          ? 'bg-[#5e27f7] text-white'
-                          : 'bg-white text-[#14121a] ring-1 ring-[#e2e1e8] hover:ring-[#5e27f7]'
-                      }`}
-                    >
-                      {v.code}
-                    </button>
-                  ))}
+                  {activeVouchers.length === 0 ? (
+                    <span className="text-[11px] text-[#6f6d78]">
+                      Hiện chưa có mã giảm giá sự kiện khả dụng.
+                    </span>
+                  ) : (
+                    activeVouchers.map((v) => (
+                      <button
+                        key={v.code}
+                        type="button"
+                        onClick={() => {
+                          setVoucherCodeInput(v.code);
+                          void handleApplyVoucher(v.code);
+                        }}
+                        title={v.description}
+                        className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                          appliedVoucher?.code === v.code
+                            ? 'bg-[#5e27f7] text-white'
+                            : 'bg-white text-[#14121a] ring-1 ring-[#e2e1e8] hover:ring-[#5e27f7]'
+                        }`}
+                      >
+                        {v.code} •{' '}
+                        {v.discountType === 'PERCENT'
+                          ? `-${v.discountValue}%`
+                          : `-${formatVND(v.discountValue)}`}
+                      </button>
+                    ))
+                  )}
                 </div>
 
                 {voucherError && (
@@ -649,13 +766,45 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     {appliedVoucher.description} (Giảm {formatVND(appliedVoucher.discountAmount)})
                   </p>
                 )}
+                {voucherSmallerThanPartner && matchedAmbassador && (
+                  <div className="mt-2 flex items-start gap-2 rounded-xl bg-[#fff8db] px-3 py-2 text-[11.5px] text-[#8a6100]">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <div>
+                      Ưu đãi Đại sứ {matchedAmbassador.code} ({formatVND(rawPartnerDiscount)}) đang cao hơn voucher này.{' '}
+                      <button
+                        type="button"
+                        onClick={handleRemoveVoucher}
+                        className="font-semibold underline hover:text-[#14121a]"
+                      >
+                        Gỡ voucher để hưởng giá tốt hơn
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Customer Information Form */}
               <form id="checkout-form" onSubmit={handleSubmitOrder} className="space-y-3.5" noValidate>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#3a3745]">
-                  Thông tin giao hàng
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#3a3745]">
+                    Thông tin giao hàng
+                  </h3>
+                  {currentUser && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomerName(currentUser.fullName || '');
+                        setCustomerPhone(currentUser.phone || '');
+                        setCustomerAddress(currentUser.defaultAddress || '');
+                        setFormErrors({});
+                        notify('info', 'Đã điền thông tin từ hồ sơ của bạn');
+                      }}
+                      className="text-[11px] font-semibold text-[#5e27f7] hover:underline"
+                    >
+                      Điền từ hồ sơ
+                    </button>
+                  )}
+                </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#3a3745]">
@@ -754,6 +903,52 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   {formErrors.address && (
                     <p className="mt-1 text-xs text-[#c81e68]">{formErrors.address}</p>
                   )}
+                </div>
+
+                {currentUser && (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#f7f7f9] px-3 py-2 text-xs text-[#3a3745]">
+                    <input
+                      type="checkbox"
+                      checked={saveAsDefaultAddress}
+                      onChange={(e) => setSaveAsDefaultAddress(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded accent-[#5e27f7]"
+                    />
+                    <span>Lưu thông tin &amp; địa chỉ này làm mặc định cho tài khoản</span>
+                  </label>
+                )}
+
+                {/* Payment Method */}
+                <div>
+                  <span className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[#3a3745]">
+                    <CreditCard className="h-3.5 w-3.5 text-[#5e27f7]" />
+                    Phương thức thanh toán
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('COD')}
+                      className={`flex items-center gap-2 rounded-[13px] px-3 py-2.5 text-left text-xs font-medium transition ${
+                        paymentMethod === 'COD'
+                          ? 'bg-[#14121a] text-white ring-1 ring-[#14121a]'
+                          : 'bg-[#f7f7f9] text-[#3a3745] ring-1 ring-[#e2e1e8] hover:bg-white'
+                      }`}
+                    >
+                      <Truck className="h-4 w-4 shrink-0" />
+                      <span>Tiền mặt (COD)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('BANK_QR')}
+                      className={`flex items-center gap-2 rounded-[13px] px-3 py-2.5 text-left text-xs font-medium transition ${
+                        paymentMethod === 'BANK_QR'
+                          ? 'bg-[#5e27f7] text-white ring-1 ring-[#5e27f7]'
+                          : 'bg-[#f7f7f9] text-[#3a3745] ring-1 ring-[#e2e1e8] hover:bg-white'
+                      }`}
+                    >
+                      <QrCode className="h-4 w-4 shrink-0" />
+                      <span>Chuyển khoản QR</span>
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>

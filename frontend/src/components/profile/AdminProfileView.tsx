@@ -5,10 +5,15 @@ import {
   Award,
   ClipboardList,
   Gift,
+  KeyRound,
   Package,
+  Pencil,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react';
+import { api } from '../../api/client';
+import { resolveAmbassadorAvatar } from '../../data/b2aPagesContent';
 import {
   AdminAmbassador,
   AdminTab,
@@ -42,6 +47,7 @@ import {
 
 interface AdminProfileViewProps {
   currentUser: AuthUser;
+  onUserUpdated?: (user: AuthUser) => void;
   summary: DashboardSummary | null;
   products: Product[];
   orders: Order[];
@@ -49,6 +55,13 @@ interface AdminProfileViewProps {
   users: AdminUser[];
   giftRequests: GiftSetRequest[];
   onNavigateTab: (tab: AdminTab) => void;
+  onJumpToLowStock?: () => void;
+  onJumpToPendingOrders?: () => void;
+  notify?: (
+    type: 'success' | 'error' | 'warning' | 'info',
+    title: string,
+    description?: string
+  ) => void;
 }
 
 type AdminBoardTab = 'RECENT_ORDERS' | 'LOW_STOCK' | 'GIFT_REQUESTS' | 'AMBASSADORS';
@@ -69,6 +82,7 @@ function formatCompactVND(amount: number): string {
 
 export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
   currentUser,
+  onUserUpdated,
   summary,
   products,
   orders,
@@ -76,8 +90,78 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
   users,
   giftRequests,
   onNavigateTab,
+  onJumpToLowStock,
+  onJumpToPendingOrders,
+  notify,
 }) => {
   const [boardTab, setBoardTab] = useState<AdminBoardTab>('RECENT_ORDERS');
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editTab, setEditTab] = useState<'profile' | 'password'>('profile');
+  const [fullNameInput, setFullNameInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [avatarInput, setAvatarInput] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const openEditModal = () => {
+    setFullNameInput(currentUser.fullName || '');
+    setPhoneInput(currentUser.phone || '');
+    setEmailInput(currentUser.email || '');
+    setAvatarInput(currentUser.avatarUrl || '');
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setEditTab('profile');
+    setEditModalOpen(true);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPhone = phoneInput.trim().replace(/\s+/g, '');
+    if (!fullNameInput.trim() || !/^[0-9]{9,12}$/.test(cleanPhone)) {
+      notify?.('warning', 'Thông tin chưa hợp lệ', 'Nhập đầy đủ Họ tên và SĐT gồm 9–12 chữ số.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const updated = await api.updateProfile({
+        fullName: fullNameInput.trim(),
+        phone: cleanPhone,
+        email: emailInput.trim() || undefined,
+        avatarUrl: avatarInput.trim(),
+      });
+      onUserUpdated?.(updated);
+      notify?.('success', 'Đã cập nhật hồ sơ Quản trị viên');
+      setEditModalOpen(false);
+    } catch (err) {
+      notify?.('error', 'Cập nhật thất bại', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6 || newPassword !== confirmNewPassword) {
+      notify?.('warning', 'Mật khẩu mới chưa hợp lệ', 'Mật khẩu tối thiểu 6 ký tự và trùng khớp xác nhận.');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await api.changePassword({ currentPassword, newPassword });
+      notify?.('success', 'Đã đổi mật khẩu Quản trị viên thành công');
+      setEditModalOpen(false);
+    } catch (err) {
+      notify?.('error', 'Đổi mật khẩu thất bại', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const totalRevenue = summary?.totalCompletedRevenue ?? 0;
   const totalOrders = summary?.totalOrders ?? orders.length;
@@ -93,6 +177,8 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
     summary?.statusCounts?.CONFIRMED ?? orders.filter((o) => o.status === 'CONFIRMED').length;
   const pendingOrders =
     summary?.statusCounts?.PENDING ?? orders.filter((o) => o.status === 'PENDING').length;
+  const cancelledOrders =
+    summary?.statusCounts?.CANCELLED ?? orders.filter((o) => o.status === 'CANCELLED').length;
   const activeUsersCount = users.filter((u) => u.active).length;
   const aov = summary?.averageOrderValue ?? 0;
 
@@ -108,18 +194,21 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
   const dualSegmentRows: DualSegmentRow[] = useMemo(() => {
     const catRev = summary?.categoryRevenue ?? [];
     if (catRev.length > 0) {
-      const maxRev = Math.max(1, ...catRev.map((c) => c.revenue));
-      const maxUnits = Math.max(1, ...catRev.map((c) => c.unitsSold));
+      const totalRevSum = catRev.reduce((acc, c) => acc + c.revenue, 0);
+      const totalUnitsSum = catRev.reduce((acc, c) => acc + c.unitsSold, 0);
       return catRev.slice(0, 3).map((item) => {
-        const revShare = Math.round((item.revenue / maxRev) * 65);
-        const unitShare = Math.round((item.unitsSold / maxUnits) * 35);
+        const revPct = totalRevSum > 0 ? Math.round((item.revenue / totalRevSum) * 100) : 0;
+        const unitPct = totalUnitsSum > 0 ? Math.round((item.unitsSold / totalUnitsSum) * 100) : 0;
+        // Scale visually within 100% proportionally to real share
+        const primaryPercent = Math.round(revPct * 0.65);
+        const secondaryPercent = Math.round(unitPct * 0.35);
         return {
           id: item.category,
           label: item.category,
-          primaryPercent: Math.max(8, revShare),
-          secondaryPercent: Math.max(6, unitShare),
-          primaryText: formatCompactVND(item.revenue),
-          secondaryText: `${item.unitsSold} SP`,
+          primaryPercent,
+          secondaryPercent,
+          primaryText: item.revenue > 0 ? `${revPct}% DT` : undefined,
+          secondaryText: item.unitsSold > 0 ? `${item.unitsSold} SP` : undefined,
           rightText: formatCompactVND(item.revenue),
         };
       });
@@ -162,8 +251,14 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
         percent: totalOrders > 0 ? Math.round((pendingOrders / total) * 100) : 0,
         rightText: `${pendingOrders} đơn`,
       },
+      {
+        id: 'cancelled',
+        label: 'Đã hủy',
+        percent: totalOrders > 0 ? Math.round((cancelledOrders / total) * 100) : 0,
+        rightText: `${cancelledOrders} đơn`,
+      },
     ];
-  }, [completedOrders, confirmedOrders, pendingOrders, shippingOrders, totalOrders]);
+  }, [cancelledOrders, completedOrders, confirmedOrders, pendingOrders, shippingOrders, totalOrders]);
 
   const highlightSlides: HighlightSlideItem[] = useMemo(
     () => [
@@ -244,14 +339,19 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
       {/* 2. Profile Hero + 3 Stepped Vertical KPI Bars */}
       <SnappyProfileHeader
         name={currentUser.fullName}
+        avatarUrl={currentUser.avatarUrl}
         initials={getInitials(currentUser.fullName || currentUser.username)}
         avatarGradientClass="from-[#FDE68A] via-[#DDD6FE] to-[#BFDBFE]"
         verifiedColorClass="bg-[#3B82F6]"
+        onEditOrQuickAction={openEditModal}
+        quickActionTitle="Chỉnh sửa hồ sơ & đổi mật khẩu"
+        quickActionIcon={<Pencil className="h-4 w-4" />}
         inlineStats={[
           { value: users.length, label: 'Tài khoản' },
           { value: ambassadors.length, label: 'Đại sứ B2A' },
           { label: `@${currentUser.username}` },
           ...(currentUser.phone ? [{ label: currentUser.phone }] : []),
+          ...(currentUser.email ? [{ label: currentUser.email }] : []),
         ]}
         badges={badges}
         kpiBars={[
@@ -259,12 +359,15 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
             id: 'orders',
             label: 'Tổng đơn hàng',
             value: totalOrders,
-            sublabel: `${completedOrders} hoàn thành`,
+            sublabel: `${pendingOrders} chờ xử lý`,
             trendText: `${completionRate}% xong`,
             trendDirection: completedOrders > 0 ? 'up' : 'neutral',
             tone: 'blue',
             heightClass: 'min-h-[152px] sm:min-h-[164px]',
-            onClick: () => onNavigateTab('orders'),
+            onClick: () =>
+              pendingOrders > 0 && onJumpToPendingOrders
+                ? onJumpToPendingOrders()
+                : onNavigateTab('orders'),
           },
           {
             id: 'users',
@@ -453,7 +556,9 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onNavigateTab('products')}
+                        onClick={() =>
+                          onJumpToLowStock ? onJumpToLowStock() : onNavigateTab('products')
+                        }
                         className="inline-flex items-center gap-1 rounded-full bg-[#14121a] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#5e27f7]"
                       >
                         <span>Nhập kho</span>
@@ -539,17 +644,11 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        {amb.avatarUrl ? (
-                          <img
-                            src={amb.avatarUrl}
-                            alt={amb.name}
-                            className="h-10 w-10 rounded-full object-cover ring-2 ring-[#FFE4EF]"
-                          />
-                        ) : (
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FFE4EF] text-xs font-bold text-[#DB2777]">
-                            {getInitials(amb.name)}
-                          </span>
-                        )}
+                        <img
+                          src={resolveAmbassadorAvatar(amb)}
+                          alt={amb.name}
+                          className="h-10 w-10 rounded-full object-cover ring-2 ring-[#FFE4EF]"
+                        />
                         <div className="min-w-0">
                           <p className="truncate font-mono text-xs font-bold text-[#14121a]">
                             #{amb.code}
@@ -611,6 +710,172 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Admin Profile & Password Edit Modal */}
+      {editModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d0b14]/55 p-4 backdrop-blur-sm"
+          onClick={() => setEditModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chỉnh sửa hồ sơ Quản trị viên"
+            className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-[#ecebf0] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-[#14121a]">
+                  Hồ sơ &amp; Bảo mật Quản trị viên
+                </h3>
+                <p className="text-xs text-[#6f6d78]">
+                  Cập nhật thông tin tài khoản @{currentUser.username} xuống DB.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(false)}
+                className="rounded-full p-1.5 text-[#6f6d78] hover:bg-[#f7f7f9]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 inline-flex rounded-full bg-[#f7f7f9] p-1">
+              <button
+                type="button"
+                onClick={() => setEditTab('profile')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium ${
+                  editTab === 'profile' ? 'bg-[#14121a] text-white' : 'text-[#6f6d78]'
+                }`}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Thông tin cá nhân
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditTab('password')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium ${
+                  editTab === 'password' ? 'bg-[#5e27f7] text-white' : 'text-[#6f6d78]'
+                }`}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Đổi mật khẩu
+              </button>
+            </div>
+
+            {editTab === 'profile' ? (
+              <form onSubmit={handleSaveProfile} className="mt-4 space-y-3" noValidate>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      Họ và tên *
+                    </label>
+                    <input
+                      type="text"
+                      value={fullNameInput}
+                      onChange={(e) => setFullNameInput(e.target.value)}
+                      className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      Số điện thoại *
+                    </label>
+                    <input
+                      type="tel"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#3a3745]">Email</label>
+                  <input
+                    type="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    URL ảnh đại diện
+                  </label>
+                  <input
+                    type="url"
+                    value={avatarInput}
+                    onChange={(e) => setAvatarInput(e.target.value)}
+                    className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditModalOpen(false)}
+                    className="btn-outline-pill !py-2 !text-xs"
+                  >
+                    Hủy
+                  </button>
+                  <button type="submit" disabled={savingProfile} className="btn-violet !py-2 !text-xs">
+                    {savingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleChangePassword} className="mt-4 space-y-3" noValidate>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    Mật khẩu hiện tại *
+                  </label>
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    Mật khẩu mới (≥ 6 ký tự) *
+                  </label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                    Xác nhận mật khẩu mới *
+                  </label>
+                  <input
+                    type="password"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditModalOpen(false)}
+                    className="btn-outline-pill !py-2 !text-xs"
+                  >
+                    Hủy
+                  </button>
+                  <button type="submit" disabled={savingPassword} className="btn-violet !py-2 !text-xs">
+                    {savingPassword ? 'Đang lưu...' : 'Đổi mật khẩu'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

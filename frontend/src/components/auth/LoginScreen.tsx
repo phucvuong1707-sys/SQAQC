@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { api } from '../../api/client';
+import { ThemeMode } from '../../hooks/useTheme';
 import { AuthTokenResponse } from '../../types';
 import { LotusLineIcon, LotusLogo } from '../LotusLogo';
+import { CompactThemeButton } from '../ThemeSwitcher';
 import { AnimatedLotusArtwork } from './AnimatedLotusArtwork';
 
 interface LoginScreenProps {
@@ -13,21 +15,29 @@ interface LoginScreenProps {
     title: string,
     description?: string
   ) => void;
+  themeMode: ThemeMode;
+  resolvedTheme: 'light' | 'dark';
+  onThemeChange: (mode: ThemeMode) => void;
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onAuthenticated,
   onBackToStore,
   notify,
+  themeMode,
+  resolvedTheme,
+  onThemeChange,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,8 +79,26 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       return;
     }
 
-    if (!fullName.trim() || !phone.trim() || !identifier.trim() || !password) {
+    const cleanUsername = identifier.trim();
+    const cleanPhone = phone.trim().replace(/\s+/g, '');
+    if (!fullName.trim() || !cleanPhone || !cleanUsername || !password) {
       setError('Vui lòng điền đầy đủ thông tin để đăng ký tài khoản.');
+      return;
+    }
+    if (cleanUsername.includes('@') || cleanUsername.includes(' ') || cleanUsername.length < 3) {
+      setError('Tên đăng nhập phải từ 3 ký tự, không chứa khoảng trắng hoặc ký tự "@".');
+      return;
+    }
+    if (!/^[0-9]{9,12}$/.test(cleanPhone)) {
+      setError('Số điện thoại phải gồm 9 đến 12 chữ số.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp.');
       return;
     }
 
@@ -78,10 +106,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setError(null);
     try {
       const res = await api.register({
-        username: identifier.trim(),
+        username: cleanUsername,
         password,
         fullName: fullName.trim(),
-        phone: phone.trim(),
+        phone: cleanPhone,
+        email: email.trim() || undefined,
       });
       notify(
         'success',
@@ -113,16 +142,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <LotusLogo size="md" />
           </button>
 
-          {onBackToStore && (
-            <button
-              type="button"
-              onClick={onBackToStore}
-              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#6B7280] transition hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Về Cửa hàng</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            <CompactThemeButton
+              themeMode={themeMode}
+              resolvedTheme={resolvedTheme}
+              onChange={onThemeChange}
+            />
+            {onBackToStore && (
+              <button
+                type="button"
+                onClick={onBackToStore}
+                className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#6B7280] transition hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Về Cửa hàng</span>
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Centered Vertical & Horizontal Auth Block */}
@@ -195,6 +231,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         if (error) setError(null);
                       }}
                       placeholder="Nhập số điện thoại"
+                      className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-[14px] text-[#111827] placeholder-[#9CA3AF] outline-none transition focus:border-[#7C3AED] focus:ring-4 focus:ring-[#7C3AED]/15"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="lotus-register-email"
+                      className="mb-1.5 block text-xs font-semibold text-[#111827]"
+                    >
+                      Email liên hệ (tuỳ chọn)
+                    </label>
+                    <input
+                      id="lotus-register-email"
+                      name="lotus_register_email"
+                      type="email"
+                      autoComplete="off"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (error) setError(null);
+                      }}
+                      placeholder="ban@example.com (dùng đăng nhập bằng email)"
                       className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-[14px] text-[#111827] placeholder-[#9CA3AF] outline-none transition focus:border-[#7C3AED] focus:ring-4 focus:ring-[#7C3AED]/15"
                     />
                   </div>
@@ -280,10 +337,36 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </div>
               </div>
 
+              {mode === 'register' && (
+                <div>
+                  <label
+                    htmlFor="lotus-register-confirm-password"
+                    className="mb-1.5 block text-xs font-semibold text-[#111827]"
+                  >
+                    Xác nhận mật khẩu
+                  </label>
+                  <input
+                    id="lotus-register-confirm-password"
+                    name="lotus_register_confirm_password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="Nhập lại mật khẩu (>= 6 ký tự)"
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-[14px] text-[#111827] placeholder-[#9CA3AF] outline-none transition focus:border-[#7C3AED] focus:ring-4 focus:ring-[#7C3AED]/15"
+                  />
+                </div>
+              )}
+
               {forgotNotice && (
                 <div className="rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-2.5 text-xs leading-relaxed text-[#5B21B6]">
-                  Vui lòng liên hệ bộ phận Quản trị LotusShop để xác minh và cấp lại mật khẩu tài
-                  khoản.
+                  Quản trị viên có thể cấp lại mật khẩu trực tiếp trong mục{' '}
+                  <strong>Quản trị → Người dùng → Đặt lại mật khẩu</strong>. Vui lòng liên hệ
+                  Quản trị LotusShop để được hỗ trợ đặt lại mật khẩu an toàn.
                 </div>
               )}
 

@@ -19,7 +19,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { Ambassador, Product, Voucher } from '../../types';
-import { FALLBACK_PRODUCT_IMAGE, formatDateTime, formatVND } from '../../utils/format';
+import {
+  computeAmbassadorDiscount,
+  DEFAULT_PARTNER_DISCOUNT_CAP,
+  FALLBACK_PRODUCT_IMAGE,
+  formatDateTime,
+  formatVND,
+} from '../../utils/format';
 
 interface ProductDetailViewProps {
   product: Product;
@@ -31,6 +37,7 @@ interface ProductDetailViewProps {
   onSelectProduct: (product: Product) => void;
   onAddToCart: (product: Product, quantity?: number) => void;
   onBuyNow: (product: Product, quantity: number) => void;
+  onOpenCart?: () => void;
   notify: (
     type: 'success' | 'error' | 'warning' | 'info',
     title: string,
@@ -48,6 +55,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   onSelectProduct,
   onAddToCart,
   onBuyNow,
+  onOpenCart,
   notify,
 }) => {
   const [quantity, setQuantity] = useState(1);
@@ -77,9 +85,14 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
     return [...sameCategory, ...others].slice(0, 4);
   }, [allProducts, product.id, product.category]);
 
-  const galleryShelf = useMemo(() => {
-    return [product, ...relatedProducts.slice(0, 3)];
-  }, [product, relatedProducts]);
+  const lineSubtotal = product.price * effectiveQty;
+  const partnerDiscountPreview = selectedAmbassador
+    ? computeAmbassadorDiscount(
+        lineSubtotal,
+        selectedAmbassador.partnerDiscountRate,
+        selectedAmbassador.partnerDiscountCap ?? DEFAULT_PARTNER_DISCOUNT_CAP
+      )
+    : 0;
 
   const handleCopyVoucher = async (code: string) => {
     try {
@@ -182,44 +195,37 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               </div>
             </div>
 
-            {galleryShelf.length > 1 && (
+            {relatedProducts.length > 0 && (
               <div className="space-y-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6f6d78]">
-                  Chuyển nhanh sản phẩm cùng kệ
+                  Sản phẩm Sen khác trong cửa hàng
                 </p>
-                <div className="grid grid-cols-4 gap-2.5">
-                  {galleryShelf.map((item) => {
-                    const isCurrent = item.id === product.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onSelectProduct(item)}
-                        className={`group overflow-hidden rounded-[16px] bg-[#f7f7f9] p-1.5 text-left ring-2 transition ${
-                          isCurrent
-                            ? 'ring-[#5e27f7]'
-                            : 'ring-transparent hover:ring-[#d6d3e3]'
-                        }`}
-                      >
-                        <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-white">
-                          <img
-                            src={item.imageUrl || FALLBACK_PRODUCT_IMAGE}
-                            alt={item.name}
-                            onError={(e) => {
-                              const img = e.currentTarget;
-                              if (img.src !== FALLBACK_PRODUCT_IMAGE) {
-                                img.src = FALLBACK_PRODUCT_IMAGE;
-                              }
-                            }}
-                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                          />
-                        </div>
-                        <p className="mt-1.5 truncate px-0.5 text-[11px] font-medium text-[#14121a]">
-                          {item.name}
-                        </p>
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-3 gap-2.5">
+                  {relatedProducts.slice(0, 3).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectProduct(item)}
+                      className="group overflow-hidden rounded-[16px] bg-[#f7f7f9] p-1.5 text-left ring-1 ring-[#ecebf0] transition hover:ring-[#5e27f7]"
+                    >
+                      <div className="aspect-[4/3] overflow-hidden rounded-[10px] bg-white">
+                        <img
+                          src={item.imageUrl || FALLBACK_PRODUCT_IMAGE}
+                          alt={item.name}
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (img.src !== FALLBACK_PRODUCT_IMAGE) {
+                              img.src = FALLBACK_PRODUCT_IMAGE;
+                            }
+                          }}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      </div>
+                      <p className="mt-1.5 truncate px-0.5 text-[11px] font-medium text-[#14121a]">
+                        {item.name}
+                      </p>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -307,13 +313,27 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             {(selectedAmbassador || activeVouchers.length > 0) && (
               <div className="space-y-2.5">
                 {selectedAmbassador && (
-                  <div className="flex items-center gap-2.5 rounded-[16px] bg-[#ffeef5] px-4 py-2.5 text-xs text-[#c81e68] ring-1 ring-[#fbcfe3]">
-                    <Award className="h-4 w-4 shrink-0 text-[#ff559d]" />
-                    <span>
-                      Đang áp dụng ưu đãi đối tác{' '}
-                      <strong>-{selectedAmbassador.partnerDiscountRate}%</strong> qua mã Đại sứ{' '}
-                      <strong className="font-mono">{selectedAmbassador.code}</strong>
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] bg-[#ffeef5] px-4 py-2.5 text-xs text-[#c81e68] ring-1 ring-[#fbcfe3]">
+                    <div className="flex items-center gap-2">
+                      <Award className="h-4 w-4 shrink-0 text-[#ff559d]" />
+                      <span>
+                        Ưu đãi đối tác <strong>-{selectedAmbassador.partnerDiscountRate}%</strong>{' '}
+                        (tối đa{' '}
+                        {formatVND(
+                          selectedAmbassador.partnerDiscountCap ?? DEFAULT_PARTNER_DISCOUNT_CAP
+                        )}
+                        ) qua mã <strong className="font-mono">{selectedAmbassador.code}</strong>
+                      </span>
+                    </div>
+                    {onOpenCart && (
+                      <button
+                        type="button"
+                        onClick={onOpenCart}
+                        className="font-semibold underline underline-offset-2 hover:text-[#5e27f7]"
+                      >
+                        Mở giỏ hàng
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -321,7 +341,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-[#6f6d78]">
                       <Tag className="h-3.5 w-3.5 text-[#5e27f7]" />
-                      Ưu đãi khả dụng:
+                      Voucher khả dụng:
                     </span>
                     {activeVouchers.map((voucher) => {
                       const isCopied = copiedCode === voucher.code;
@@ -342,6 +362,15 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                         </button>
                       );
                     })}
+                    {onOpenCart && (
+                      <button
+                        type="button"
+                        onClick={onOpenCart}
+                        className="text-xs font-semibold text-[#5e27f7] underline underline-offset-2 hover:text-[#14121a]"
+                      >
+                        Áp dụng trong giỏ →
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -376,9 +405,13 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
 
                 {!isOutOfStock && !reachedMaxStock && (
                   <div className="text-right">
-                    <p className="text-[11px] font-medium text-[#6f6d78]">Tạm tính</p>
+                    <p className="text-[11px] font-medium text-[#6f6d78]">
+                      {partnerDiscountPreview > 0
+                        ? `Tạm tính (sau ưu đãi ĐS -${formatVND(partnerDiscountPreview)})`
+                        : 'Tạm tính'}
+                    </p>
                     <p className="font-display text-xl font-medium text-[#14121a]">
-                      {formatVND(product.price * effectiveQty)}
+                      {formatVND(Math.max(0, lineSubtotal - partnerDiscountPreview))}
                     </p>
                   </div>
                 )}
@@ -449,10 +482,11 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             {relatedProducts.map((rel) => {
               const relOutOfStock = rel.stock <= 0;
               return (
-                <article
+                <button
                   key={rel.id}
+                  type="button"
                   onClick={() => onSelectProduct(rel)}
-                  className="group flex cursor-pointer flex-col overflow-hidden rounded-[22px] bg-white p-3.5 shadow-[0_4px_20px_rgba(20,18,26,0.03)] ring-1 ring-[#ecebf0] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(20,18,26,0.08)] hover:ring-[#5e27f7]/40"
+                  className="group flex flex-col overflow-hidden rounded-[22px] bg-white p-3.5 text-left shadow-[0_4px_20px_rgba(20,18,26,0.03)] ring-1 ring-[#ecebf0] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(20,18,26,0.08)] hover:ring-[#5e27f7]/40"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden rounded-[16px] bg-[#f7f7f9]">
                     <img
@@ -487,7 +521,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                       </span>
                     </div>
                   </div>
-                </article>
+                </button>
               );
             })}
           </div>

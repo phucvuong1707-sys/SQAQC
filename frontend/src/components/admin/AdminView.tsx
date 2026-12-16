@@ -17,7 +17,9 @@ import {
   DashboardSummary,
   GiftSetRequest,
   Order,
+  OrderStatus,
   Product,
+  Voucher,
 } from '../../types';
 import { ThemeMode } from '../../hooks/useTheme';
 import { LotusLogo } from '../LotusLogo';
@@ -28,17 +30,20 @@ import { GiftRequestManagement } from './GiftRequestManagement';
 import { OrderManagement } from './OrderManagement';
 import { ProductManagement } from './ProductManagement';
 import { UserManagement } from './UserManagement';
+import { VoucherManagement } from './VoucherManagement';
 import { AdminProfileView } from '../profile/AdminProfileView';
 
 interface AdminViewProps {
   activeTab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
   currentUser: AuthUser;
+  onUserUpdated?: (user: AuthUser) => void;
   onLogout: () => void;
   backendError: string | null;
   summary: DashboardSummary | null;
   products: Product[];
   orders: Order[];
+  vouchers: Voucher[];
   ambassadors: AdminAmbassador[];
   users: AdminUser[];
   giftRequests: GiftSetRequest[];
@@ -66,11 +71,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
   activeTab,
   onTabChange,
   currentUser,
+  onUserUpdated,
   onLogout,
   backendError,
   summary,
   products,
   orders,
+  vouchers,
   ambassadors,
   users,
   giftRequests,
@@ -84,7 +91,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [productInitialStockFilter, setProductInitialStockFilter] = useState<'ALL' | 'LOW'>('ALL');
+  const [orderInitialStatusFilter, setOrderInitialStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const profileRef = useRef<HTMLDivElement | null>(null);
+
+  const navigateAdminTab = (tab: AdminTab) => {
+    if (tab !== 'products') setProductInitialStockFilter('ALL');
+    if (tab !== 'orders') setOrderInitialStatusFilter('ALL');
+    onTabChange(tab);
+  };
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -141,10 +156,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
     },
     {
       id: 'gift-requests',
-      label: 'Dự án Set Quà',
+      label: 'Set Quà B2A',
       pageTitle: 'Dự án Set Quà B2A',
       pageSubtitle: 'Yêu cầu thiết kế hộp quà doanh nghiệp, CLB & báo giá dịch vụ',
       badge: giftRequests.length,
+    },
+    {
+      id: 'vouchers',
+      label: 'Voucher',
+      pageTitle: 'Quản lý Voucher',
+      pageSubtitle: 'Mã giảm giá sự kiện, mức ưu đãi và điều kiện áp dụng',
+      badge: vouchers.length,
     },
     {
       id: 'profile',
@@ -192,7 +214,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
 
             {/* Center: Single-Row Horizontal Admin Navigation Tabs */}
-            <div className="hidden min-w-0 flex-nowrap items-center justify-center lg:flex">
+            <div className="no-scrollbar hidden min-w-0 flex-nowrap items-center justify-center overflow-x-auto lg:flex">
               <div
                 className="flex flex-nowrap items-center gap-0.5 rounded-[13px] bg-[#F5F5F7] p-1 whitespace-nowrap"
                 role="tablist"
@@ -206,7 +228,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       type="button"
                       role="tab"
                       aria-selected={isActive}
-                      onClick={() => onTabChange(item.id)}
+                      onClick={() => navigateAdminTab(item.id)}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[13px] whitespace-nowrap transition xl:px-3 xl:text-[13.5px] ${
                         isActive
                           ? 'bg-[#F5F3FF] font-semibold text-[#7C3AED] shadow-[0_1px_4px_rgba(124,58,237,0.12)] ring-1 ring-[#EDE9FE]'
@@ -427,19 +449,38 @@ export const AdminView: React.FC<AdminViewProps> = ({
               summary={summary}
               products={products}
               orders={orders}
+              vouchersCount={vouchers.length}
               ambassadors={ambassadors}
               users={users}
               loading={loading}
-              onJumpToProducts={() => onTabChange('products')}
-              onJumpToOrders={() => onTabChange('orders')}
+              onDataChanged={onDataChanged}
+              notify={notify}
+              onJumpToProducts={() => {
+                setProductInitialStockFilter('ALL');
+                onTabChange('products');
+              }}
+              onJumpToLowStock={() => {
+                setProductInitialStockFilter('LOW');
+                onTabChange('products');
+              }}
+              onJumpToOrders={() => {
+                setOrderInitialStatusFilter('ALL');
+                onTabChange('orders');
+              }}
+              onJumpToOrdersByStatus={(st) => {
+                setOrderInitialStatusFilter(st);
+                onTabChange('orders');
+              }}
               onJumpToAmbassadors={() => onTabChange('ambassadors')}
               onJumpToUsers={() => onTabChange('users')}
+              onJumpToVouchers={() => onTabChange('vouchers')}
             />
           )}
 
           {activeTab === 'products' && (
             <ProductManagement
               products={products}
+              initialStockFilter={productInitialStockFilter}
               loading={loading}
               onChanged={onDataChanged}
               notify={notify}
@@ -449,6 +490,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           {activeTab === 'orders' && (
             <OrderManagement
               orders={orders}
+              initialStatusFilter={orderInitialStatusFilter}
               loading={loading}
               onChanged={onDataChanged}
               notify={notify}
@@ -478,8 +520,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
           {activeTab === 'gift-requests' && (
             <GiftRequestManagement
               giftRequests={giftRequests}
+              ambassadors={ambassadors}
               loading={loading}
               onChanged={onDataChanged}
+              notify={notify}
+            />
+          )}
+
+          {activeTab === 'vouchers' && (
+            <VoucherManagement
+              vouchers={vouchers}
+              onVouchersChanged={onDataChanged}
               notify={notify}
             />
           )}
@@ -487,13 +538,23 @@ export const AdminView: React.FC<AdminViewProps> = ({
           {activeTab === 'profile' && (
             <AdminProfileView
               currentUser={currentUser}
+              onUserUpdated={onUserUpdated}
               summary={summary}
               products={products}
               orders={orders}
               ambassadors={ambassadors}
               users={users}
               giftRequests={giftRequests}
-              onNavigateTab={onTabChange}
+              onNavigateTab={navigateAdminTab}
+              onJumpToLowStock={() => {
+                setProductInitialStockFilter('LOW');
+                onTabChange('products');
+              }}
+              onJumpToPendingOrders={() => {
+                setOrderInitialStatusFilter('PENDING');
+                onTabChange('orders');
+              }}
+              notify={notify}
             />
           )}
         </div>

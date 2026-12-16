@@ -495,4 +495,112 @@ class AccessControlSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
     }
+
+    @Test
+    void tcAc18_profileUpdateChangePasswordAndAdminVoucherAmbassadorUserCrud() throws Exception {
+        // Customer updates own profile & changes password
+        String updateProfileBody = objectMapper.writeValueAsString(Map.of(
+                "fullName", "Nguyễn Minh Anh (Đã cập nhật)",
+                "phone", "0901234567",
+                "email", "minhanh.new@lotusshop.vn",
+                "defaultAddress", "279 Nguyễn Tri Phương, Q.10, TP.HCM"
+        ));
+        mockMvc.perform(put("/api/auth/profile")
+                        .header(HttpHeaders.AUTHORIZATION, customerAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateProfileBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Nguyễn Minh Anh (Đã cập nhật)"))
+                .andExpect(jsonPath("$.email").value("minhanh.new@lotusshop.vn"));
+
+        String changePwdBody = objectMapper.writeValueAsString(Map.of(
+                "currentPassword", "Lotus@2026",
+                "newPassword", "NewLotus@2026"
+        ));
+        mockMvc.perform(post("/api/auth/change-password")
+                        .header(HttpHeaders.AUTHORIZATION, customerAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(changePwdBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updated").value(true));
+
+        // New password works via email login
+        String loginNewPwd = objectMapper.writeValueAsString(Map.of(
+                "username", "minhanh.new@lotusshop.vn",
+                "password", "NewLotus@2026"
+        ));
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginNewPwd))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("minhanh"));
+
+        // Non-admin blocked from /api/admin/vouchers and /api/admin/users POST
+        mockMvc.perform(get("/api/admin/vouchers").header(HttpHeaders.AUTHORIZATION, customerAToken))
+                .andExpect(status().isForbidden());
+
+        // Admin creates, updates, toggles and deletes a voucher
+        String voucherCreateBody = objectMapper.writeValueAsString(Map.of(
+                "code", "SEN20",
+                "discountType", "PERCENT",
+                "discountValue", 20,
+                "maxDiscount", 80000,
+                "minOrderAmount", 300000,
+                "description", "Giảm 20% tối đa 80k đơn từ 300k",
+                "active", true
+        ));
+        String voucherRes = mockMvc.perform(post("/api/admin/vouchers")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(voucherCreateBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("SEN20"))
+                .andReturn().getResponse().getContentAsString();
+        long voucherId = objectMapper.readTree(voucherRes).get("id").asLong();
+
+        mockMvc.perform(patch("/api/admin/vouchers/" + voucherId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        mockMvc.perform(delete("/api/admin/vouchers/" + voucherId)
+                        .header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(true));
+
+        // Admin creates new Ambassador + linked account, and resets a user's password
+        String ambCreateBody = objectMapper.writeValueAsString(Map.ofEntries(
+                Map.entry("code", "AMB-UEHK26"),
+                Map.entry("name", "KOC Hồng Hạnh UEH"),
+                Map.entry("segment", "Sinh viên UEH K50"),
+                Map.entry("phone", "0977888999"),
+                Map.entry("email", "honghanh.k50@ueh.edu.vn"),
+                Map.entry("bio", "Lan tỏa trà sen & quà xanh UEH"),
+                Map.entry("commissionRate", 12),
+                Map.entry("partnerDiscountRate", 5),
+                Map.entry("createAccount", true),
+                Map.entry("username", "honghanh"),
+                Map.entry("password", "Lotus@2026")
+        ));
+        mockMvc.perform(post("/api/admin/ambassadors")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ambCreateBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("AMB-UEHK26"));
+
+        AppUser minhanhUser = appUserRepository.findByUsernameIgnoreCase("minhanh").orElseThrow();
+        mockMvc.perform(patch("/api/admin/users/" + minhanhUser.getId() + "/reset-password")
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"Reset@2026\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"minhanh\",\"password\":\"Reset@2026\"}"))
+                .andExpect(status().isOk());
+    }
 }

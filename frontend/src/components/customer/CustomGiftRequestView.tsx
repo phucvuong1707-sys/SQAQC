@@ -1,12 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { Award, CheckCircle2, Gift, Sparkles } from 'lucide-react';
+import {
+  Award,
+  CheckCircle2,
+  FileSearch,
+  Gift,
+  Phone,
+  Search,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
 import { api } from '../../api/client';
-import { Ambassador, GiftSetRequest } from '../../types';
-import { formatVND } from '../../utils/format';
+import { Ambassador, AuthUser, GiftSetRequest } from '../../types';
+import {
+  DEFAULT_GIFT_COMMISSION_RATE,
+  GIFT_STATUS_META,
+  formatDateTime,
+  formatVND,
+} from '../../utils/format';
+import { ConfirmModal } from '../ConfirmModal';
 
 interface CustomGiftRequestViewProps {
   ambassadors: Ambassador[];
   selectedAmbassador: Ambassador | null;
+  currentUser?: AuthUser | null;
   onRequestCreated: () => Promise<void> | void;
   notify: (
     type: 'success' | 'error' | 'warning' | 'info',
@@ -15,27 +31,60 @@ interface CustomGiftRequestViewProps {
   ) => void;
 }
 
+const GIFT_PRESETS = [
+  {
+    label: 'Hội thảo / CLB Sinh viên',
+    occasion: 'Quà tri ân Diễn giả & Ban tổ chức Hội thảo',
+    quantity: '30',
+    budgetPerSet: '450000',
+    customEngraving: 'Khắc laser logo CLB/Khoa lên hộp tre & thiệp giấy hạt giống',
+  },
+  {
+    label: 'Doanh nghiệp & Đối tác',
+    occasion: 'Quà tặng Đối tác Chiến lược & Sự kiện ESG',
+    quantity: '50',
+    budgetPerSet: '750000',
+    customEngraving: 'Dập nổi logo doanh nghiệp + QR câu chuyện vùng sen Đồng Tháp',
+  },
+  {
+    label: 'Tri ân Thầy Cô / Lễ Tết',
+    occasion: 'Set Quà Sen Tri ân Dịp Lễ & Kỷ niệm Thành lập',
+    quantity: '20',
+    budgetPerSet: '550000',
+    customEngraving: 'Thiệp thư pháp cá nhân hóa từng khách mời',
+  },
+];
+
 export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
   ambassadors,
   selectedAmbassador,
+  currentUser = null,
   onRequestCreated,
   notify,
 }) => {
-  const [requesterName, setRequesterName] = useState('');
-  const [requesterPhone, setRequesterPhone] = useState('');
+  const [activeSubTab, setActiveSubTab] = useState<'create' | 'track'>('create');
+  const [requesterName, setRequesterName] = useState(currentUser?.fullName ?? '');
+  const [requesterPhone, setRequesterPhone] = useState(currentUser?.phone ?? '');
   const [organizationName, setOrganizationName] = useState('');
-  const [occasion, setOccasion] = useState('Quà tri ân Diễn giả / Hội thảo CLB Sinh viên');
-  const [quantity, setQuantity] = useState('30');
-  const [budgetPerSet, setBudgetPerSet] = useState('650000');
-  const [customEngraving, setCustomEngraving] = useState(
-    'Khắc laser logo đơn vị lên hộp tre & kèm thiệp giấy hạt giống hoa sen'
-  );
+  const [occasion, setOccasion] = useState('');
+  const [quantity, setQuantity] = useState('20');
+  const [budgetPerSet, setBudgetPerSet] = useState('450000');
+  const [customEngraving, setCustomEngraving] = useState('');
   const [ambassadorCode, setAmbassadorCode] = useState(selectedAmbassador?.code ?? '');
   const [ambassadorConfirmed, setAmbassadorConfirmed] = useState(Boolean(selectedAmbassador));
   const [ambassadorError, setAmbassadorError] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedRequest, setSubmittedRequest] = useState<GiftSetRequest | null>(null);
+
+  // Tracking / Lookup states
+  const [trackPhone, setTrackPhone] = useState(currentUser?.phone ?? '');
+  const [trackRequestCode, setTrackRequestCode] = useState('');
+  const [trackedRequests, setTrackedRequests] = useState<GiftSetRequest[]>([]);
+  const [trackLoading, setTrackLoading] = useState(false);
+  const [trackSearched, setTrackSearched] = useState(false);
+  const [cancellingRequest, setCancellingRequest] = useState<GiftSetRequest | null>(null);
+  const [cancellingLoading, setCancellingLoading] = useState(false);
 
   useEffect(() => {
     if (selectedAmbassador) {
@@ -45,11 +94,43 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
     }
   }, [selectedAmbassador]);
 
-  const matchedGiftAmbassador = ambassadorCode.trim()
-    ? ambassadors.find(
-        (a) => a.active && a.code.toUpperCase() === ambassadorCode.trim().toUpperCase()
-      ) ?? null
+  useEffect(() => {
+    if (!currentUser) return;
+    setRequesterName((prev) => (prev.trim() ? prev : currentUser.fullName || ''));
+    setRequesterPhone((prev) => (prev.trim() ? prev : currentUser.phone || ''));
+    setTrackPhone((prev) => (prev.trim() ? prev : currentUser.phone || ''));
+  }, [currentUser]);
+
+  const loadMyRequests = async () => {
+    if (!currentUser) return;
+    setTrackLoading(true);
+    try {
+      const list = await api.getMyGiftRequests();
+      setTrackedRequests(list);
+      setTrackSearched(true);
+    } catch {
+      // Keep quiet on initial passive load
+    } finally {
+      setTrackLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser && activeSubTab === 'track') {
+      void loadMyRequests();
+    }
+  }, [currentUser?.username, activeSubTab]);
+
+  const trimmedAmbCode = ambassadorCode.trim().toUpperCase();
+  const matchedGiftAmbassador = trimmedAmbCode
+    ? ambassadors.find((a) => a.active && a.code.toUpperCase() === trimmedAmbCode) ?? null
     : null;
+  const isAmbInputInvalid = Boolean(trimmedAmbCode) && !matchedGiftAmbassador;
+  const isSelfReferral = Boolean(
+    currentUser?.ambassadorCode &&
+      matchedGiftAmbassador &&
+      currentUser.ambassadorCode.toUpperCase() === matchedGiftAmbassador.code.toUpperCase()
+  );
 
   const handleConfirmGiftAmbassador = () => {
     const code = ambassadorCode.trim().toUpperCase();
@@ -65,6 +146,15 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
       notify('warning', 'Mã Đại sứ không hợp lệ', `Không tìm thấy mã "${code}" trong hệ thống.`);
       return;
     }
+    if (
+      currentUser?.ambassadorCode &&
+      currentUser.ambassadorCode.toUpperCase() === found.code.toUpperCase()
+    ) {
+      setAmbassadorConfirmed(false);
+      setAmbassadorError('Không thể tự áp mã Đại sứ của chính tài khoản bạn.');
+      notify('warning', 'Không thể tự giới thiệu', 'Hệ thống chặn tự hưởng hoa hồng dịch vụ.');
+      return;
+    }
     setAmbassadorCode(found.code);
     setAmbassadorConfirmed(true);
     setAmbassadorError(null);
@@ -75,9 +165,12 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
     );
   };
 
-  const parsedQty = Number(quantity) || 0;
-  const parsedBudget = Number(budgetPerSet) || 0;
+  const parsedQty = Math.max(0, Number(quantity) || 0);
+  const parsedBudget = Math.max(0, Number(budgetPerSet) || 0);
   const estimatedTotal = parsedQty * parsedBudget;
+  const estimatedCommissionPreview = matchedGiftAmbassador
+    ? Math.round((estimatedTotal * DEFAULT_GIFT_COMMISSION_RATE) / 100)
+    : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +199,16 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
       );
       return;
     }
+    if (isAmbInputInvalid) {
+      setAmbassadorError('Mã Đại sứ không tồn tại hoặc đã tạm ngưng. Vui lòng xóa hoặc nhập đúng.');
+      notify('warning', 'Mã Đại sứ không hợp lệ', 'Kiểm tra lại mã Đại sứ trước khi gửi.');
+      return;
+    }
+    if (isSelfReferral) {
+      setAmbassadorError('Không thể tự áp mã Đại sứ của chính bạn.');
+      notify('warning', 'Không hỗ trợ tự giới thiệu', 'Vui lòng xóa mã Đại sứ của chính bạn.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -121,6 +224,7 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
         notes: notes.trim(),
       });
       setSubmittedRequest(created);
+      setTrackPhone(cleanPhone);
       await onRequestCreated();
       notify(
         'success',
@@ -132,6 +236,52 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
       notify('error', 'Gửi yêu cầu thất bại', msg);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleLookupTrack = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const cleanPhone = trackPhone.trim().replace(/\s+/g, '');
+    if (!/^[0-9]{9,12}$/.test(cleanPhone)) {
+      notify('warning', 'Số điện thoại không hợp lệ', 'Vui lòng nhập SĐT đúng 9–12 chữ số để tra cứu.');
+      return;
+    }
+    setTrackLoading(true);
+    setTrackSearched(true);
+    try {
+      const data = await api.lookupGiftRequests(cleanPhone, trackRequestCode.trim() || undefined);
+      setTrackedRequests(data);
+      if (data.length === 0) {
+        notify('info', 'Không tìm thấy yêu cầu báo giá khớp thông tin');
+      }
+    } catch (err) {
+      notify(
+        'error',
+        'Tra cứu thất bại',
+        err instanceof Error ? err.message : 'Không thể tải danh sách yêu cầu set quà'
+      );
+    } finally {
+      setTrackLoading(false);
+    }
+  };
+
+  const handleConfirmCancelGift = async () => {
+    if (!cancellingRequest) return;
+    setCancellingLoading(true);
+    try {
+      const updated = await api.customerCancelGiftRequest(cancellingRequest.id);
+      setTrackedRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      await onRequestCreated();
+      notify('success', `Đã hủy yêu cầu ${updated.requestCode}`);
+      setCancellingRequest(null);
+    } catch (err) {
+      notify(
+        'error',
+        'Không thể hủy yêu cầu',
+        err instanceof Error ? err.message : 'Yêu cầu có thể đã chuyển trạng thái xử lý'
+      );
+    } finally {
+      setCancellingLoading(false);
     }
   };
 
@@ -197,8 +347,10 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
                 {formatVND(estimatedTotal)}
               </p>
               <p className="mt-1 text-[11px] opacity-90">
-                {ambassadorCode
-                  ? `HH ${ambassadorCode}: ${formatVND(Math.round(estimatedTotal * 0.08))}`
+                {matchedGiftAmbassador
+                  ? `HH ${matchedGiftAmbassador.code} (${DEFAULT_GIFT_COMMISSION_RATE}%): ${formatVND(estimatedCommissionPreview)}`
+                  : isAmbInputInvalid
+                  ? 'Mã Đại sứ không hợp lệ'
                   : 'Chưa chọn mã Đại sứ'}
               </p>
             </div>
@@ -206,10 +358,174 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
         </div>
       </div>
 
-      {/* Right Column Form */}
-      <div className="lg:col-span-7">
-        {submittedRequest ? (
-          <div className="rounded-[28px] bg-[#f7f7f9] p-8 text-center">
+      {/* Right Column Form / Tracker */}
+      <div className="lg:col-span-7 space-y-4">
+        {/* Sub-tab Switcher */}
+        <div className="inline-flex rounded-full bg-[#f7f7f9] p-1 ring-1 ring-[#ecebf0]">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('create')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition ${
+              activeSubTab === 'create'
+                ? 'bg-[#14121a] text-white shadow-sm'
+                : 'text-[#6f6d78] hover:text-[#14121a]'
+            }`}
+          >
+            <Gift className="h-3.5 w-3.5" />
+            Gửi yêu cầu thiết kế
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('track')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition ${
+              activeSubTab === 'track'
+                ? 'bg-[#5e27f7] text-white shadow-sm'
+                : 'text-[#6f6d78] hover:text-[#14121a]'
+            }`}
+          >
+            <FileSearch className="h-3.5 w-3.5" />
+            Theo dõi Báo giá Set Quà
+          </button>
+        </div>
+
+        {activeSubTab === 'track' ? (
+          <div className="space-y-4 rounded-[28px] bg-[#f7f7f9] p-6 ring-1 ring-[#ecebf0] sm:p-8">
+            <div>
+              <h2 className="font-display text-2xl font-light tracking-[-0.8px] text-[#14121a]">
+                Theo dõi Báo giá &amp; Tiến độ Dự án Quà
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6f6d78]">
+                {currentUser
+                  ? 'Tự động tải yêu cầu thuộc tài khoản của bạn hoặc tra cứu theo SĐT liên hệ.'
+                  : 'Nhập đúng SĐT đã đăng ký để tra cứu báo giá Set Quà từ LotusShop.'}
+              </p>
+            </div>
+
+            <form onSubmit={handleLookupTrack} className="grid gap-2.5 sm:grid-cols-12">
+              <div className="relative sm:col-span-5">
+                <Phone className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9e9ca8]" />
+                <input
+                  type="tel"
+                  value={trackPhone}
+                  onChange={(e) => setTrackPhone(e.target.value)}
+                  placeholder="SĐT người liên hệ *"
+                  className="w-full rounded-[13px] border border-[#e2e1e8] bg-white py-2.5 pl-9 pr-3 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+              <div className="relative sm:col-span-4">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9e9ca8]" />
+                <input
+                  type="text"
+                  value={trackRequestCode}
+                  onChange={(e) => setTrackRequestCode(e.target.value.toUpperCase())}
+                  placeholder="Mã YC (tuỳ chọn)"
+                  className="w-full rounded-[13px] border border-[#e2e1e8] bg-white py-2.5 pl-9 pr-3 font-mono text-xs uppercase text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={trackLoading}
+                className="btn-violet sm:col-span-3 !py-2.5 text-xs"
+              >
+                {trackLoading ? 'Đang tìm...' : 'Tra cứu'}
+              </button>
+            </form>
+
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => void loadMyRequests()}
+                className="text-xs font-semibold text-[#5e27f7] hover:underline"
+              >
+                ↻ Tải yêu cầu của tài khoản ({currentUser.fullName})
+              </button>
+            )}
+
+            {trackLoading ? (
+              <div className="rounded-[20px] bg-white p-8 text-center text-sm text-[#6f6d78]">
+                Đang tải danh sách yêu cầu set quà...
+              </div>
+            ) : !trackSearched ? (
+              <div className="rounded-[20px] bg-white p-8 text-center text-sm text-[#6f6d78]">
+                Nhập số điện thoại liên hệ rồi nhấn <strong>Tra cứu</strong> để xem tiến độ.
+              </div>
+            ) : trackedRequests.length === 0 ? (
+              <div className="rounded-[20px] bg-white p-8 text-center text-sm text-[#6f6d78]">
+                Chưa có yêu cầu thiết kế nào khớp thông tin tìm kiếm.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {trackedRequests.map((req) => {
+                  const meta = GIFT_STATUS_META[req.status];
+                  const canCancel =
+                    req.status === 'NEW' &&
+                    Boolean(
+                      currentUser &&
+                        req.ownerUsername &&
+                        req.ownerUsername === currentUser.username
+                    );
+                  return (
+                    <div
+                      key={req.id}
+                      className="rounded-[20px] bg-white p-4 ring-1 ring-[#ecebf0]"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-[#5e27f7]">
+                              {req.requestCode}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
+                            >
+                              {req.statusLabel || meta.label}
+                            </span>
+                            {req.ambassadorCode && (
+                              <span className="rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-[11px] font-medium text-[#c81e68]">
+                                {req.ambassadorCode}
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="mt-1.5 text-sm font-semibold text-[#14121a]">
+                            {req.occasion}
+                          </h4>
+                          <p className="mt-0.5 text-xs text-[#6f6d78]">
+                            {req.organizationName || req.requesterName} • {req.quantity} set ×{' '}
+                            {formatVND(req.budgetPerSet)} •{' '}
+                            <span className="text-[#14121a]">
+                              {formatDateTime(req.createdAt)}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-display text-base font-semibold text-[#5e27f7]">
+                            {formatVND(req.estimatedTotal)}
+                          </p>
+                          {canCancel && (
+                            <button
+                              type="button"
+                              onClick={() => setCancellingRequest(req)}
+                              className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#ffeef5] px-2.5 py-1 text-[11px] font-semibold text-[#c81e68] transition hover:bg-[#fbd5e5]"
+                            >
+                              <XCircle className="h-3 w-3" />
+                              Hủy yêu cầu
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {req.notes && (
+                        <p className="mt-2 rounded-xl bg-[#f7f7f9] px-3 py-2 text-xs text-[#3a3745]">
+                          Ghi chú / Phản hồi: {req.notes}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : submittedRequest ? (
+          <div className="rounded-[28px] bg-[#f7f7f9] p-8 text-center ring-1 ring-[#ecebf0]">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#e9fbf2] text-[#0d7a4b]">
               <CheckCircle2 className="h-8 w-8" />
             </div>
@@ -229,28 +545,58 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
                 {formatVND(submittedRequest.estimatedCommission)})
               </p>
             )}
-            <button
-              type="button"
-              onClick={() => setSubmittedRequest(null)}
-              className="btn-violet mt-6"
-            >
-              Tạo thêm yêu cầu thiết kế mới
-            </button>
+            <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackPhone(submittedRequest.requesterPhone);
+                  setTrackRequestCode(submittedRequest.requestCode);
+                  setSubmittedRequest(null);
+                  setActiveSubTab('track');
+                }}
+                className="btn-outline-pill"
+              >
+                Theo dõi báo giá vừa gửi
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubmittedRequest(null)}
+                className="btn-violet"
+              >
+                Tạo thêm yêu cầu thiết kế mới
+              </button>
+            </div>
           </div>
         ) : (
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="space-y-4 rounded-[28px] bg-[#f7f7f9] p-6 sm:p-8"
+            className="space-y-4 rounded-[28px] bg-[#f7f7f9] p-6 ring-1 ring-[#ecebf0] sm:p-8"
           >
             <div>
               <h2 className="font-display text-2xl font-light tracking-[-0.8px] text-[#14121a]">
                 Phiếu Đặt Thiết Kế &amp; Báo Giá Set Quà Sen
               </h2>
               <p className="mt-0.5 text-xs text-[#6f6d78]">
-                Dữ liệu yêu cầu được lưu trực tiếp vào bảng <code>gift_set_requests</code> trên cơ
-                sở dữ liệu.
+                Điền nhanh thông tin bên dưới hoặc chọn mẫu gợi ý để nhận phương án phối quà chuẩn B2A2C.
               </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {GIFT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setOccasion(preset.occasion);
+                      setQuantity(preset.quantity);
+                      setBudgetPerSet(preset.budgetPerSet);
+                      setCustomEngraving(preset.customEngraving);
+                    }}
+                    className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-[#3a3745] ring-1 ring-[#e2e1e8] transition hover:text-[#5e27f7] hover:ring-[#5e27f7]"
+                  >
+                    + Mẫu: {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -357,6 +703,7 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
                 type="text"
                 value={occasion}
                 onChange={(e) => setOccasion(e.target.value)}
+                placeholder="VD: Quà tri ân Diễn giả / Hội thảo CLB Sinh viên..."
                 className="w-full rounded-[14px] border border-[#e2e1e8] bg-white px-3.5 py-2.5 text-sm text-[#14121a] outline-none transition focus:border-[#5e27f7]"
               />
             </div>
@@ -395,6 +742,7 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
                 type="text"
                 value={customEngraving}
                 onChange={(e) => setCustomEngraving(e.target.value)}
+                placeholder="VD: Khắc laser logo lên hộp tre & thiệp giấy hạt giống hoa sen..."
                 className="w-full rounded-[14px] border border-[#e2e1e8] bg-white px-3.5 py-2.5 text-sm text-[#14121a] outline-none transition focus:border-[#5e27f7]"
               />
             </div>
@@ -422,6 +770,22 @@ export const CustomGiftRequestView: React.FC<CustomGiftRequestViewProps> = ({
           </form>
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(cancellingRequest)}
+        title="Hủy yêu cầu thiết kế Set Quà"
+        description={
+          cancellingRequest
+            ? `Bạn chắc chắn muốn hủy yêu cầu ${cancellingRequest.requestCode} (${cancellingRequest.occasion})?`
+            : ''
+        }
+        confirmText="Xác nhận hủy"
+        cancelText="Giữ lại"
+        variant="danger"
+        isLoading={cancellingLoading}
+        onCancel={() => setCancellingRequest(null)}
+        onConfirm={() => void handleConfirmCancelGift()}
+      />
     </div>
   );
 };

@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Check,
   CheckCircle2,
+  Download,
   Eye,
   MapPin,
   PackageCheck,
   Phone,
+  Printer,
   Search,
   Truck,
   User,
@@ -25,6 +27,7 @@ import { ConfirmModal } from '../ConfirmModal';
 
 interface OrderManagementProps {
   orders: Order[];
+  initialStatusFilter?: OrderStatus | 'ALL';
   loading: boolean;
   onChanged: () => Promise<void> | void;
   notify: (
@@ -53,15 +56,48 @@ const NEXT_VALID_STATUSES: Record<OrderStatus, OrderStatus[]> = {
 
 export const OrderManagement: React.FC<OrderManagementProps> = ({
   orders,
+  initialStatusFilter = 'ALL',
   loading,
   onChanged,
   notify,
 }) => {
-  const [statusFilter, setStatusFilter] = useState<OrderStatus | 'ALL'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | 'ALL'>(initialStatusFilter);
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [detailOrder, setDetailOrder] = useState<Order | null>(null);
+
+  useEffect(() => {
+    setStatusFilter(initialStatusFilter);
+  }, [initialStatusFilter]);
+
+  const handleExportCsv = () => {
+    if (filteredOrders.length === 0) {
+      notify('info', 'Không có đơn hàng để xuất CSV');
+      return;
+    }
+    const header = ['MaDon', 'KhachHang', 'SDT', 'DaiSu', 'TamTinh', 'GiamGia', 'ThanhTien', 'TrangThai', 'HoaHong', 'NgayTao'];
+    const rows = filteredOrders.map((o) => [
+      o.orderCode,
+      `"${o.customerName.replace(/"/g, '""')}"`,
+      o.customerPhone,
+      o.ambassadorCode ?? '',
+      o.subtotal,
+      o.discountAmount,
+      o.finalTotal,
+      o.status,
+      o.commissionAmount,
+      o.createdAt,
+    ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'lotusshop-orders.csv';
+    link.click();
+    URL.revokeObjectURL(link.href);
+    notify('success', 'Đã xuất danh sách đơn hàng CSV');
+  };
 
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -130,15 +166,25 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
             </p>
           </div>
 
-          <div className="relative w-full lg:w-72">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm mã đơn, tên/SĐT, mã Đại sứ..."
-              className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] py-2.5 pl-10 pr-3.5 text-sm text-[#14121a] placeholder-[#9e9ca8] outline-none transition focus:border-[#5e27f7] focus:bg-white"
-            />
+          <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+            <div className="relative flex-1 lg:w-72">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm mã đơn, tên/SĐT, mã Đại sứ..."
+                className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] py-2.5 pl-10 pr-3.5 text-sm text-[#14121a] placeholder-[#9e9ca8] outline-none transition focus:border-[#5e27f7] focus:bg-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs font-medium text-[#14121a] transition hover:border-[#5e27f7]"
+            >
+              <Download className="h-4 w-4" />
+              <span>Xuất CSV</span>
+            </button>
           </div>
         </div>
 
@@ -499,7 +545,15 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-200 pt-4">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-200 pt-4 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-[#14121a] transition hover:bg-[#f7f7f9]"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>In phiếu</span>
+                </button>
                 {detailOrder.status === 'PENDING' && (
                   <>
                     <button

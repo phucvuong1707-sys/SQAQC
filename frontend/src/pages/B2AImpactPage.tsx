@@ -17,12 +17,18 @@ import {
 import { api } from '../api/client';
 import { resolveAmbassadorAvatar } from '../data/b2aPagesContent';
 import { Ambassador, B2AAnalytics, CustomerTab, Product, Voucher } from '../types';
-import { formatVND } from '../utils/format';
+import {
+  DEFAULT_GIFT_COMMISSION_RATE,
+  DEFAULT_PARTNER_DISCOUNT_CAP,
+  formatVND,
+} from '../utils/format';
 
 interface B2AImpactPageProps {
+  viewerRole?: 'customer' | 'ambassador';
   products: Product[];
   ambassadors: Ambassador[];
   vouchers: Voucher[];
+  b2aAnalytics?: B2AAnalytics | null;
   selectedAmbassador: Ambassador | null;
   onSelectAmbassador: (amb: Ambassador, openProducts?: boolean) => void;
   onJumpToCategory: (category: string) => void;
@@ -34,8 +40,6 @@ interface B2AImpactPageProps {
     description?: string
   ) => void;
 }
-
-const GIFT_SERVICE_COMMISSION_RATE = 8;
 
 const CATEGORY_GRADIENTS = [
   'from-[#5e27f7] to-[#6976f0]',
@@ -65,9 +69,11 @@ function buildSmoothPath(pts: { x: number; y: number }[]): string {
 }
 
 export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
+  viewerRole = 'customer',
   products,
   ambassadors,
   vouchers,
+  b2aAnalytics,
   selectedAmbassador,
   onSelectAmbassador,
   onJumpToCategory,
@@ -75,7 +81,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
   onOpenAmbassadorPortal,
   notify,
 }) => {
-  const [analytics, setAnalytics] = useState<B2AAnalytics | null>(null);
+  const [analytics, setAnalytics] = useState<B2AAnalytics | null>(b2aAnalytics ?? null);
 
   const [deckSlide, setDeckSlide] = useState<0 | 1 | 2>(0);
   const [autoPlayDeck, setAutoPlayDeck] = useState(true);
@@ -107,8 +113,12 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
   }, [notify]);
 
   useEffect(() => {
+    if (b2aAnalytics) {
+      setAnalytics(b2aAnalytics);
+      return;
+    }
     void loadAnalytics();
-  }, [loadAnalytics]);
+  }, [b2aAnalytics, loadAnalytics]);
 
   useEffect(() => {
     if (!simAmbCode && ambassadors.length > 0) {
@@ -130,9 +140,15 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
   );
 
   const maxPartnerCap = useMemo(() => {
-    const percentVoucher = vouchers.find((v) => v.active && v.discountType === 'PERCENT');
-    return percentVoucher?.maxDiscount ?? 50000;
-  }, [vouchers]);
+    return (
+      analytics?.partnerDiscountCap ??
+      activeSimAmb?.partnerDiscountCap ??
+      DEFAULT_PARTNER_DISCOUNT_CAP
+    );
+  }, [analytics, activeSimAmb]);
+
+  const giftServiceCommissionRate =
+    analytics?.serviceCommissionRate ?? DEFAULT_GIFT_COMMISSION_RATE;
 
   const simResults = useMemo(() => {
     const commRate = activeSimAmb?.commissionRate ?? 10;
@@ -141,7 +157,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
     const netPerOrder = Math.max(0, simOrderValue - perOrderDiscount);
     const retailCommission = Math.round((netPerOrder * commRate) / 100) * simOrderCount;
     const giftTotal = simGiftQty * simGiftBudget;
-    const giftCommission = Math.round((giftTotal * GIFT_SERVICE_COMMISSION_RATE) / 100);
+    const giftCommission = Math.round((giftTotal * giftServiceCommissionRate) / 100);
     return {
       commRate,
       discRate,
@@ -152,7 +168,15 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
       giftCommission,
       totalPayout: retailCommission + giftCommission,
     };
-  }, [activeSimAmb, simOrderValue, simOrderCount, simGiftQty, simGiftBudget, maxPartnerCap]);
+  }, [
+    activeSimAmb,
+    simOrderValue,
+    simOrderCount,
+    simGiftQty,
+    simGiftBudget,
+    maxPartnerCap,
+    giftServiceCommissionRate,
+  ]);
 
   const scopedStats = useMemo(() => {
     if (!analytics) return null;
@@ -262,9 +286,11 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
     return [
       { label: 'Đơn Hoàn thành', value: sb.completedOrders, color: '#10b981' },
       { label: 'Đơn Đang giao', value: sb.shippingOrders, color: '#38bdf8' },
-      { label: 'Đơn Chờ xác nhận', value: sb.pendingOrders, color: '#ffce2b' },
+      { label: 'Đơn Chờ xử lý (Mới/Xác nhận)', value: sb.pendingOrders, color: '#ffce2b' },
       { label: 'Đơn Đã hủy', value: sb.cancelledOrders, color: '#ff559d' },
-      { label: 'Set Quà Hoàn thành/Báo giá', value: sb.completedGifts + sb.quotedGifts, color: '#5e27f7' },
+      { label: 'Set Quà Hoàn thành', value: sb.completedGifts, color: '#a78bfa' },
+      { label: 'Set Quà Đã báo giá / Mới', value: sb.quotedGifts + sb.newGifts, color: '#f472b6' },
+      { label: 'Set Quà Đã hủy', value: sb.cancelledGifts, color: '#94a3b8' },
     ];
   }, [analytics]);
 
@@ -304,10 +330,12 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
               <button
                 type="button"
                 onClick={onOpenAmbassadorPortal}
-                className="inline-flex items-center gap-2 rounded-full bg-white/15 px-5 py-2.5 text-sm font-bold text-white border border-white/30 hover:bg-white/25 transition"
+                className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/25"
               >
                 <Award className="h-4 w-4 text-[#ffce2b]" />
-                Mở Portal Đại sứ
+                <span>
+                  {viewerRole === 'ambassador' ? 'Về Portal Đại sứ' : 'Đăng nhập Portal Đại sứ'}
+                </span>
               </button>
             </div>
           </div>
@@ -327,7 +355,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
             </div>
             <div className="rounded-2xl bg-white/12 p-4 border border-white/20 backdrop-blur-sm">
               <p className="font-display text-2xl font-extrabold text-[#ffce2b]">
-                {GIFT_SERVICE_COMMISSION_RATE}%
+                {giftServiceCommissionRate}%
               </p>
               <p className="mt-1 text-xs text-white/80">Hoa hồng Set Quà B2B</p>
             </div>
@@ -360,17 +388,17 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* LEFT 5 COLS: 3-SLIDE DB DECK */}
-          <div className="lg:col-span-5 rounded-[26px] border-2 border-slate-300 bg-white p-6 shadow-sm flex flex-col justify-between gap-5">
+          <div className="lg:col-span-5 flex flex-col justify-between gap-5 rounded-[26px] bg-white p-6 shadow-sm ring-1 ring-[#ecebf0]">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ff559d]/10 border border-[#ff559d]/25 px-3 py-1 text-[11px] font-extrabold text-[#d6337c]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ffeef5] px-3 py-1 text-[11px] font-semibold text-[#c81e68] ring-1 ring-[#fbcfe3]">
                   <Flame className="h-3.5 w-3.5" />
                   GÓC NHÌN {deckSlide + 1}/3
                 </span>
                 <button
                   type="button"
                   onClick={() => setAutoPlayDeck((p) => !p)}
-                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-slate-300 bg-[#f7f7f9] px-3 py-1 text-[11px] font-bold text-slate-700 hover:border-[#5e27f7]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#f7f7f9] px-3 py-1 text-[11px] font-semibold text-[#3a3745] ring-1 ring-[#ecebf0] hover:ring-[#5e27f7]"
                 >
                   {autoPlayDeck ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
                   {autoPlayDeck ? 'Đang tự chuyển' : 'Đang tạm dừng'}
@@ -383,11 +411,11 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
                     <h3 className="font-display text-xl font-bold text-[#14121a]">
                       Danh Mục &amp; Sản Phẩm Sen Trong Hệ Thống
                     </h3>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-[#6f6d78] mt-1">
                       Lấy trực tiếp từ {analytics?.totalProducts ?? products.length} sản phẩm trong DB — nhấn để lọc theo danh mục
                     </p>
                   </div>
-                  <div className="rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-3.5 grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#f7f7f9] p-3.5 ring-1 ring-[#ecebf0]">
                     {(analytics?.topProducts ?? products.slice(0, 6)).slice(0, 6).map((p, idx) => {
                       const sold = 'unitsSold' in p ? p.unitsSold : 0;
                       return (
@@ -509,10 +537,10 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
           </div>
 
           {/* RIGHT 7 COLS: LIVE DB PERFORMANCE CHART */}
-          <div className="lg:col-span-7 rounded-[26px] border-2 border-slate-300 bg-white p-6 shadow-sm space-y-5">
+          <div className="lg:col-span-7 space-y-5 rounded-[26px] bg-white p-6 shadow-sm ring-1 ring-[#ecebf0]">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ff559d]/10 border border-[#ff559d]/25 px-3 py-1 text-[11px] font-extrabold text-[#d6337c]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ffeef5] px-3 py-1 text-[11px] font-semibold text-[#c81e68]">
                   <Sparkles className="h-3.5 w-3.5" />
                   {analytics?.activeAmbassadors ?? ambassadors.length} Đại sứ đang hoạt động
                 </span>
@@ -522,7 +550,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
               </div>
 
               {/* Dynamic Scope Filter from DB Ambassadors */}
-              <div className="flex flex-wrap gap-1.5 rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-1.5">
+              <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[#f7f7f9] p-1.5 ring-1 ring-[#ecebf0]">
                 <button
                   type="button"
                   onClick={() => setSelectedScope('ALL')}
@@ -602,9 +630,9 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
             </div>
 
             {/* Interactive SVG Chart Box */}
-            <div className="rounded-2xl border-2 border-slate-300 bg-[#f7f7f9] p-4 space-y-3">
+            <div className="space-y-3 rounded-2xl bg-[#f7f7f9] p-4 ring-1 ring-[#ecebf0] text-[#6f6d78]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1 text-xs font-bold">
+                <div className="inline-flex rounded-xl bg-white p-1 text-xs font-semibold ring-1 ring-[#ecebf0]">
                   <button
                     type="button"
                     onClick={() => setChartView('ambassadors')}
@@ -706,7 +734,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
                           textAnchor="end"
                           fontSize="10"
                           fontWeight="700"
-                          fill="#475569"
+                          fill="currentColor"
                         >
                           {label}
                         </text>
@@ -747,7 +775,8 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
                           textAnchor="middle"
                           fontSize="10.5"
                           fontWeight={isActive ? '800' : '600'}
-                          fill={isActive ? '#14121a' : '#64748b'}
+                          fill="currentColor"
+                          className={isActive ? 'text-[#14121a]' : 'text-[#6f6d78]'}
                         >
                           {pt.item.label}
                         </text>
@@ -805,9 +834,13 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
           <button
             type="button"
             onClick={() => onNavigateTab('ambassadors')}
-            className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#5e27f7] hover:underline"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#5e27f7] hover:underline"
           >
-            Xem danh bạ Đại sứ &amp; Góc Tuyển Chọn
+            <span>
+              {viewerRole === 'ambassador'
+                ? 'Xem Góc Tuyển Chọn các Đại sứ'
+                : 'Xem danh bạ Đại sứ & Góc Tuyển Chọn'}
+            </span>
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>
@@ -818,7 +851,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
             return (
               <div
                 key={perf.code}
-                className="rounded-[24px] border-2 border-slate-300 bg-white p-5 shadow-sm flex flex-col justify-between gap-4"
+                className="flex flex-col justify-between gap-4 rounded-[24px] bg-white p-5 shadow-sm ring-1 ring-[#ecebf0]"
               >
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
@@ -885,13 +918,13 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
       {/* SECTION 4: LIVE B2A2C COMMISSION SIMULATOR */}
       <section
         id="b2a-commission-simulator"
-        className="rounded-[28px] border-2 border-slate-300 bg-[#f7f7f9] p-6 sm:p-8 shadow-sm space-y-6"
+        className="space-y-6 rounded-[28px] bg-[#f7f7f9] p-6 shadow-sm ring-1 ring-[#ecebf0] sm:p-8"
       >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-slate-300 px-3 py-1 text-xs font-extrabold text-[#14121a]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#14121a] ring-1 ring-[#ecebf0]">
               <Calculator className="h-3.5 w-3.5 text-[#5e27f7]" />
-              Công cụ ước tính theo tỷ lệ thực trong DB
+              <span>Công cụ ước tính theo tỷ lệ thực trong DB</span>
             </span>
             <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-[#14121a]">
               Mô Phỏng Quỹ Hoa Hồng Bán Lẻ &amp; Set Quà B2B
@@ -916,7 +949,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 rounded-2xl border-2 border-slate-300 bg-white p-5 space-y-5">
+          <div className="lg:col-span-7 space-y-5 rounded-2xl bg-white p-5 ring-1 ring-[#ecebf0]">
             <div>
               <div className="flex justify-between text-xs font-bold text-slate-700 mb-1.5">
                 <span>Giá trị trung bình mỗi đơn bán lẻ</span>
@@ -1003,7 +1036,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
                   <strong className="text-white">{formatVND(simResults.retailCommission)}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span>Hoa hồng Set Quà B2B ({GIFT_SERVICE_COMMISSION_RATE}%):</span>
+                  <span>Hoa hồng Set Quà B2B ({giftServiceCommissionRate}%):</span>
                   <strong className="text-white">{formatVND(simResults.giftCommission)}</strong>
                 </div>
               </div>
@@ -1028,7 +1061,7 @@ export const B2AImpactPage: React.FC<B2AImpactPageProps> = ({
 
       {/* ACTIVE VOUCHERS FROM DB */}
       {vouchers.length > 0 && (
-        <section className="rounded-[24px] border-2 border-slate-300 bg-white p-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] bg-white p-5 ring-1 ring-[#ecebf0]">
           <div className="flex items-center gap-2.5">
             <Tag className="h-5 w-5 text-[#5e27f7]" />
             <span className="font-display text-sm font-bold text-[#14121a]">

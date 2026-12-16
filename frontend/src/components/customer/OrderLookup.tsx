@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Ban,
+  Eye,
   Lock,
   MapPin,
   Package,
   Phone,
+  Printer,
   Search,
   User,
+  X,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { AuthUser, Order } from '../../types';
@@ -30,8 +33,6 @@ interface OrderLookupProps {
   ) => void;
 }
 
-const SAMPLE_PHONES = ['0901234567', '0912345678', '0938112233', '0987654321'];
-
 export const OrderLookup: React.FC<OrderLookupProps> = ({
   initialPhone,
   currentUser,
@@ -40,6 +41,7 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
   notify,
 }) => {
   const [phoneInput, setPhoneInput] = useState(initialPhone ?? currentUser?.phone ?? '');
+  const [orderCodeInput, setOrderCodeInput] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -48,6 +50,7 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
 
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
 
   const loadMyOrders = useCallback(async () => {
     setLoading(true);
@@ -66,9 +69,9 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
   }, [notify]);
 
   const performLookup = useCallback(
-    async (query: string) => {
+    async (query: string, orderCode?: string) => {
       const normalized = query.trim().replace(/\s+/g, '');
-      // [FIX SQA-BUG-04] Strict fail-closed validation on client matching backend normalizePhone
+      // Strict fail-closed validation on client matching backend normalizePhone
       if (!/^[0-9]{9,12}$/.test(normalized)) {
         setValidationError('Vui lòng nhập số điện thoại hợp lệ gồm 9–12 chữ số.');
         setOrders([]);
@@ -76,12 +79,13 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
         return;
       }
 
+      const cleanCode = orderCode?.trim().toUpperCase();
       setValidationError(null);
       setLoading(true);
       setHasSearched(true);
-      setLastQuery(normalized);
+      setLastQuery(cleanCode ? `${normalized} • ${cleanCode}` : normalized);
       try {
-        const result = await api.lookupOrders(normalized);
+        const result = await api.lookupOrders(normalized, cleanCode || undefined);
         setOrders(result);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Không thể tra cứu đơn hàng';
@@ -105,7 +109,7 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void performLookup(phoneInput);
+    void performLookup(phoneInput, orderCodeInput);
   };
 
   const handleConfirmCancelOrder = async () => {
@@ -167,6 +171,16 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
                 className="w-full rounded-[14px] border border-[#e2e1e8] bg-white py-3 pl-10 pr-4 text-sm text-[#14121a] outline-none transition focus:border-[#5e27f7]"
               />
             </div>
+            <div className="relative sm:w-48">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
+              <input
+                type="text"
+                value={orderCodeInput}
+                onChange={(e) => setOrderCodeInput(e.target.value.toUpperCase())}
+                placeholder="Mã đơn (tuỳ chọn)"
+                className="w-full rounded-[14px] border border-[#e2e1e8] bg-white py-3 pl-10 pr-3 font-mono text-xs uppercase text-[#14121a] outline-none transition placeholder:font-sans placeholder:normal-case focus:border-[#5e27f7]"
+              />
+            </div>
             <button type="submit" disabled={loading} className="btn-violet !py-3">
               <Search className="h-4 w-4" />
               <span>{loading ? 'Đang tìm...' : 'Tìm kiếm'}</span>
@@ -178,20 +192,21 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
           )}
 
           <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs text-[#6f6d78]">
-            <span>SĐT mẫu trong DB:</span>
-            {SAMPLE_PHONES.map((phone) => (
+            {currentUser?.phone ? (
               <button
-                key={phone}
                 type="button"
                 onClick={() => {
-                  setPhoneInput(phone);
-                  void performLookup(phone);
+                  const userPhone = currentUser.phone ?? '';
+                  setPhoneInput(userPhone);
+                  void performLookup(userPhone, orderCodeInput);
                 }}
-                className="rounded-full border border-[#e2e1e8] bg-white px-3 py-1 font-mono text-xs text-[#14121a] transition hover:border-[#5e27f7] hover:text-[#5e27f7]"
+                className="rounded-full border border-[#e2e1e8] bg-white px-3 py-1 font-medium text-[#14121a] transition hover:border-[#5e27f7] hover:text-[#5e27f7]"
               >
-                {phone}
+                Điền SĐT của tôi (<span className="font-mono">{currentUser.phone}</span>)
               </button>
-            ))}
+            ) : (
+              <span>Bảo mật thông tin: Vui lòng nhập chính xác số điện thoại đặt hàng để tra cứu.</span>
+            )}
           </div>
         </div>
       </div>
@@ -227,7 +242,12 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
 
           {orders.map((order) => {
             const meta = ORDER_STATUS_META[order.status];
-            const canCancel = order.status === 'PENDING';
+            const isOwnedByCurrentUser = Boolean(
+              currentUser &&
+                ((order.ownerUsername && order.ownerUsername === currentUser.username) ||
+                  (!order.ownerUsername && order.customerPhone === currentUser.phone))
+            );
+            const canCancel = order.status === 'PENDING' && isOwnedByCurrentUser;
 
             return (
               <div
@@ -253,26 +273,37 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
                     )}
                   </div>
 
-                  {canCancel &&
-                    (currentUser ? (
-                      <button
-                        type="button"
-                        onClick={() => setCancelTarget(order)}
-                        className="inline-flex items-center gap-1.5 rounded-[12px] bg-[#ffeef5] px-3.5 py-1.5 text-xs font-medium text-[#c81e68] ring-1 ring-[#fbc7de] transition hover:bg-[#ff6bab] hover:text-white"
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                        <span>Hủy đơn &amp; Hoàn kho</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={onRequestLogin}
-                        className="inline-flex items-center gap-1.5 rounded-[12px] bg-white px-3.5 py-1.5 text-xs font-medium text-[#14121a] ring-1 ring-[#e2e1e8] transition hover:ring-[#5e27f7] hover:text-[#5e27f7]"
-                      >
-                        <Lock className="h-3.5 w-3.5 text-[#5e27f7]" />
-                        <span>Đăng nhập chủ đơn để hủy</span>
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReceiptOrder(order)}
+                      className="inline-flex items-center gap-1.5 rounded-[12px] bg-white px-3 py-1.5 text-xs font-medium text-[#14121a] ring-1 ring-[#e2e1e8] transition hover:ring-[#5e27f7] hover:text-[#5e27f7]"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Phiếu đơn</span>
+                    </button>
+
+                    {order.status === 'PENDING' &&
+                      (canCancel ? (
+                        <button
+                          type="button"
+                          onClick={() => setCancelTarget(order)}
+                          className="inline-flex items-center gap-1.5 rounded-[12px] bg-[#ffeef5] px-3.5 py-1.5 text-xs font-medium text-[#c81e68] ring-1 ring-[#fbc7de] transition hover:bg-[#ff6bab] hover:text-white"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          <span>Hủy đơn &amp; Hoàn kho</span>
+                        </button>
+                      ) : !currentUser ? (
+                        <button
+                          type="button"
+                          onClick={onRequestLogin}
+                          className="inline-flex items-center gap-1.5 rounded-[12px] bg-white px-3.5 py-1.5 text-xs font-medium text-[#14121a] ring-1 ring-[#e2e1e8] transition hover:ring-[#5e27f7] hover:text-[#5e27f7]"
+                        >
+                          <Lock className="h-3.5 w-3.5 text-[#5e27f7]" />
+                          <span>Đăng nhập chủ đơn để hủy</span>
+                        </button>
+                      ) : null)}
+                  </div>
                 </div>
 
                 <div className="grid gap-3 border-b border-[#ecebf0] px-5 py-3.5 text-xs text-[#6f6d78] sm:grid-cols-3">
@@ -349,6 +380,106 @@ export const OrderLookup: React.FC<OrderLookupProps> = ({
         onConfirm={handleConfirmCancelOrder}
         onCancel={() => setCancelTarget(null)}
       />
+
+      {receiptOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#100d1c]/60 p-4 backdrop-blur-sm"
+          onClick={() => setReceiptOrder(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Chi tiết đơn hàng ${receiptOrder.orderCode}`}
+            className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#ecebf0] pb-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5e27f7]">
+                  Phiếu đơn hàng LotusShop
+                </p>
+                <h3 className="mt-0.5 font-mono text-lg font-bold text-[#14121a]">
+                  {receiptOrder.orderCode}
+                </h3>
+                <p className="text-xs text-[#6f6d78]">
+                  Ngày tạo: {formatDateTime(receiptOrder.createdAt)} •{' '}
+                  {ORDER_STATUS_META[receiptOrder.status].label}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptOrder(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f5f5f7] text-[#14121a]"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2 rounded-2xl bg-[#f7f7f9] p-4 text-xs text-[#3a3745]">
+              <p>
+                <strong>Người nhận:</strong> {receiptOrder.customerName} ({receiptOrder.customerPhone})
+              </p>
+              <p>
+                <strong>Địa chỉ giao:</strong> {receiptOrder.customerAddress}
+              </p>
+              {receiptOrder.ambassadorCode && (
+                <p>
+                  <strong>Đại sứ đồng hành:</strong> {receiptOrder.ambassadorCode}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4 divide-y divide-[#ecebf0] text-xs">
+              {receiptOrder.items.map((item) => (
+                <div key={item.id} className="flex items-center justify-between py-2">
+                  <span className="text-[#14121a]">
+                    {item.productName} × <strong>{item.quantity}</strong>
+                  </span>
+                  <span className="font-mono font-semibold text-[#14121a]">
+                    {formatVND(item.lineTotal)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 space-y-1 border-t border-[#ecebf0] pt-3 text-xs">
+              <div className="flex justify-between text-[#6f6d78]">
+                <span>Tạm tính</span>
+                <span>{formatVND(receiptOrder.subtotal)}</span>
+              </div>
+              {receiptOrder.discountAmount > 0 && (
+                <div className="flex justify-between text-[#5e27f7]">
+                  <span>Giảm giá {receiptOrder.voucherCode ? `(${receiptOrder.voucherCode})` : ''}</span>
+                  <span>-{formatVND(receiptOrder.discountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm font-bold text-[#14121a]">
+                <span>Tổng thanh toán</span>
+                <span className="text-[#ff559d]">{formatVND(receiptOrder.finalTotal)}</span>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-outline-pill !py-2 !text-xs"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                In phiếu đơn
+              </button>
+              <button
+                type="button"
+                onClick={() => setReceiptOrder(null)}
+                className="btn-violet !py-2 !text-xs"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

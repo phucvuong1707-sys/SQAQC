@@ -6,6 +6,7 @@ import com.lotusshop.dto.B2AAnalyticsResponse;
 import com.lotusshop.dto.GiftSetRequestResponse;
 import com.lotusshop.dto.OrderResponse;
 import com.lotusshop.dto.UpdateAmbassadorProfileRequest;
+import com.lotusshop.exception.BusinessException;
 import com.lotusshop.exception.ResourceNotFoundException;
 import com.lotusshop.model.Ambassador;
 import com.lotusshop.model.AppUser;
@@ -85,7 +86,9 @@ public class AmbassadorService {
     }
 
     public AmbassadorDashboardResponse getAmbassadorDashboard(String rawCode, String authenticatedUsername) {
-        Ambassador ambassador = findActiveOrThrow(rawCode);
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
+        Ambassador ambassador = ambassadorRepository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Đại sứ thương hiệu với mã: " + code));
 
         // [FIX DEF-AC-009] Anti-IDOR horizontal check: An Ambassador can ONLY view their own code's financial dashboard
         AppUser caller = appUserRepository.findByUsernameIgnoreCase(authenticatedUsername)
@@ -116,29 +119,31 @@ public class AmbassadorService {
         BigDecimal pendingCommission = BigDecimal.ZERO;
 
         for (Order order : orders) {
-            grossSubtotal = grossSubtotal.add(order.getSubtotal());
             if (order.getStatus() == OrderStatus.COMPLETED) {
                 completedCount++;
+                grossSubtotal = grossSubtotal.add(order.getSubtotal());
                 completedNetRevenue = completedNetRevenue.add(order.getFinalTotal());
-                // [FIX SQA-BUG-05] Commission is earned strictly on COMPLETED orders' finalTotal (after voucher discount)
-                BigDecimal validCommission = order.getFinalTotal()
-                        .multiply(ambassador.getCommissionRate())
-                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-                earnedCommission = earnedCommission.add(validCommission);
+                // [FIX SQA-BUG-05] Commission is earned strictly on COMPLETED orders' persisted commissionAmount (computed on finalTotal)
+                earnedCommission = earnedCommission.add(resolveOrderCommission(order, ambassador));
             } else if (order.getStatus() == OrderStatus.CANCELLED) {
                 cancelledCount++;
             } else {
                 pendingCount++;
-                BigDecimal estPending = order.getFinalTotal()
-                        .multiply(ambassador.getCommissionRate())
-                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-                pendingCommission = pendingCommission.add(estPending);
+                grossSubtotal = grossSubtotal.add(order.getSubtotal());
+                pendingCommission = pendingCommission.add(resolveOrderCommission(order, ambassador));
             }
         }
 
         BigDecimal giftServiceCommission = giftRequests.stream()
-                .filter(g -> g.getStatus() == GiftRequestStatus.COMPLETED || g.getStatus() == GiftRequestStatus.QUOTED)
+                .filter(g -> g.getStatus() == GiftRequestStatus.COMPLETED)
                 .map(GiftSetRequest::getEstimatedCommission)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal pendingGiftCommission = giftRequests.stream()
+                .filter(g -> g.getStatus() == GiftRequestStatus.NEW || g.getStatus() == GiftRequestStatus.QUOTED)
+                .map(GiftSetRequest::getEstimatedCommission)
+                .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal totalPayoutEligible = earnedCommission.add(giftServiceCommission);
@@ -155,6 +160,7 @@ public class AmbassadorService {
                 earnedCommission,
                 pendingCommission,
                 giftServiceCommission,
+                pendingGiftCommission,
                 totalPayoutEligible,
                 tier,
                 orders.stream().map(OrderResponse::from).toList(),
@@ -168,7 +174,9 @@ public class AmbassadorService {
             UpdateAmbassadorProfileRequest req,
             String authenticatedUsername
     ) {
-        Ambassador ambassador = findActiveOrThrow(rawCode);
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
+        Ambassador ambassador = ambassadorRepository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Đại sứ thương hiệu với mã: " + code));
         AppUser caller = appUserRepository.findByUsernameIgnoreCase(authenticatedUsername)
                 .orElseThrow(() -> new AccessDeniedException("Phiên đăng nhập không hợp lệ"));
 
@@ -181,13 +189,27 @@ public class AmbassadorService {
             }
         }
 
+        String normalizedEmail = req.email().trim().toLowerCase(Locale.ROOT);
+        ambassadorRepository.findByEmailIgnoreCase(normalizedEmail)
+                .filter(other -> !other.getId().equals(ambassador.getId()))
+                .ifPresent(other -> {
+                    throw new BusinessException("Email \"" + normalizedEmail + "\" đã được Đại sứ khác sử dụng");
+                });
+        appUserRepository.findByEmailIgnoreCase(normalizedEmail)
+                .filter(u -> u.getAmbassadorCode() == null || !u.getAmbassadorCode().equalsIgnoreCase(ambassador.getCode()))
+                .ifPresent(u -> {
+                    throw new BusinessException("Email \"" + normalizedEmail + "\" đã thuộc về tài khoản khác");
+                });
+
+        String normalizedPhone = OrderService.normalizePhone(req.phone());
+
         ambassador.setName(req.name().trim());
         ambassador.setSegment(req.segment().trim());
-        ambassador.setPhone(req.phone().trim());
-        ambassador.setEmail(req.email().trim());
+        ambassador.setPhone(normalizedPhone);
+        ambassador.setEmail(normalizedEmail);
         ambassador.setBio(req.bio().trim());
-        if (req.avatarUrl() != null && !req.avatarUrl().isBlank()) {
-            ambassador.setAvatarUrl(req.avatarUrl().trim());
+        if (req.avatarUrl() != null) {
+            ambassador.setAvatarUrl(req.avatarUrl().isBlank() ? null : req.avatarUrl().trim());
         }
 
         List<Product> allProducts = productRepository.findAll().stream()
@@ -199,27 +221,35 @@ public class AmbassadorService {
             for (int i = 0; i < allProducts.size(); i++) {
                 idToIndex.put(allProducts.get(i).getId(), i);
             }
-            String indexes = req.curatedProductIds().stream()
+            List<Long> validSelectedIds = req.curatedProductIds().stream()
                     .filter(Objects::nonNull)
-                    .map(idToIndex::get)
-                    .filter(Objects::nonNull)
+                    .filter(idToIndex::containsKey)
                     .distinct()
+                    .toList();
+            String idCsv = validSelectedIds.stream()
+                    .map(String::valueOf)
+                    .collect(Collectors.joining(","));
+            String indexCsv = validSelectedIds.stream()
+                    .map(idToIndex::get)
                     .sorted()
                     .map(String::valueOf)
                     .collect(Collectors.joining(","));
-            ambassador.setCuratedProductIndexes(indexes);
+            ambassador.setCuratedProductIds(idCsv);
+            ambassador.setCuratedProductIndexes(indexCsv);
         }
 
         Ambassador saved = ambassadorRepository.save(ambassador);
 
-        // Sync linked AppUser display name & phone if updating own account
-        if (caller.getRole() == UserRole.AMBASSADOR
-                && caller.getAmbassadorCode() != null
-                && caller.getAmbassadorCode().equalsIgnoreCase(saved.getCode())) {
-            caller.setFullName(saved.getName());
-            caller.setPhone(saved.getPhone());
-            appUserRepository.save(caller);
-        }
+        // Sync linked AppUser display name, phone & email if present
+        appUserRepository.findByAmbassadorCodeIgnoreCase(saved.getCode()).ifPresent(linked -> {
+            linked.setFullName(saved.getName());
+            linked.setPhone(saved.getPhone());
+            linked.setEmail(saved.getEmail());
+            if (req.avatarUrl() != null) {
+                linked.setAvatarUrl(saved.getAvatarUrl());
+            }
+            appUserRepository.save(linked);
+        });
 
         log.info("[AUDIT-AMB-PROFILE] User '{}' updated profile of ambassador '{}'",
                 caller.getUsername(), saved.getCode());
@@ -257,7 +287,7 @@ public class AmbassadorService {
         BigDecimal totalEarnedCommission = BigDecimal.ZERO;
         BigDecimal totalPendingCommission = BigDecimal.ZERO;
 
-        Map<String, Ambassador> ambByCode = activeAmbassadors.stream()
+        Map<String, Ambassador> ambByCode = allAmbassadors.stream()
                 .collect(Collectors.toMap(a -> a.getCode().toUpperCase(Locale.ROOT), a -> a, (a, b) -> a));
 
         Map<String, Integer> unitsSoldByCategory = new LinkedHashMap<>();
@@ -282,16 +312,16 @@ public class AmbassadorService {
             if (isB2a && order.getStatus() == OrderStatus.COMPLETED) {
                 completedB2aRevenue = completedB2aRevenue.add(order.getFinalTotal());
                 if (amb != null) {
-                    BigDecimal comm = order.getFinalTotal()
-                            .multiply(amb.getCommissionRate())
-                            .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-                    totalEarnedCommission = totalEarnedCommission.add(comm);
+                    totalEarnedCommission = totalEarnedCommission.add(resolveOrderCommission(order, amb));
+                } else if (order.getCommissionAmount() != null) {
+                    totalEarnedCommission = totalEarnedCommission.add(order.getCommissionAmount());
                 }
-            } else if (isB2a && order.getStatus() != OrderStatus.CANCELLED && amb != null) {
-                BigDecimal pendComm = order.getFinalTotal()
-                        .multiply(amb.getCommissionRate())
-                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-                totalPendingCommission = totalPendingCommission.add(pendComm);
+            } else if (isB2a && order.getStatus() != OrderStatus.CANCELLED) {
+                if (amb != null) {
+                    totalPendingCommission = totalPendingCommission.add(resolveOrderCommission(order, amb));
+                } else if (order.getCommissionAmount() != null) {
+                    totalPendingCommission = totalPendingCommission.add(order.getCommissionAmount());
+                }
             }
 
             if (order.getStatus() != OrderStatus.CANCELLED && order.getItems() != null) {
@@ -312,6 +342,7 @@ public class AmbassadorService {
         int cancelledGifts = 0;
         BigDecimal totalGiftBudget = BigDecimal.ZERO;
         BigDecimal totalGiftCommission = BigDecimal.ZERO;
+        BigDecimal totalPendingGiftCommission = BigDecimal.ZERO;
 
         for (GiftSetRequest g : giftRequests) {
             if (g.getStatus() == GiftRequestStatus.COMPLETED) completedGifts++;
@@ -321,10 +352,11 @@ public class AmbassadorService {
 
             if (g.getStatus() != GiftRequestStatus.CANCELLED) {
                 totalGiftBudget = totalGiftBudget.add(g.getEstimatedTotal() != null ? g.getEstimatedTotal() : BigDecimal.ZERO);
-                if (g.getStatus() == GiftRequestStatus.COMPLETED || g.getStatus() == GiftRequestStatus.QUOTED) {
-                    totalGiftCommission = totalGiftCommission.add(
-                            g.getEstimatedCommission() != null ? g.getEstimatedCommission() : BigDecimal.ZERO
-                    );
+                BigDecimal giftComm = g.getEstimatedCommission() != null ? g.getEstimatedCommission() : BigDecimal.ZERO;
+                if (g.getStatus() == GiftRequestStatus.COMPLETED) {
+                    totalGiftCommission = totalGiftCommission.add(giftComm);
+                } else if (g.getStatus() == GiftRequestStatus.NEW || g.getStatus() == GiftRequestStatus.QUOTED) {
+                    totalPendingGiftCommission = totalPendingGiftCommission.add(giftComm);
                 }
             }
         }
@@ -390,20 +422,16 @@ public class AmbassadorService {
                 if (o.getStatus() == OrderStatus.COMPLETED) {
                     aComp++;
                     aRev = aRev.add(o.getFinalTotal());
-                    aEarned = aEarned.add(o.getFinalTotal()
-                            .multiply(amb.getCommissionRate())
-                            .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP));
+                    aEarned = aEarned.add(resolveOrderCommission(o, amb));
                 } else if (o.getStatus() == OrderStatus.CANCELLED) {
                     aCanc++;
                 } else {
                     aPend++;
-                    aPendComm = aPendComm.add(o.getFinalTotal()
-                            .multiply(amb.getCommissionRate())
-                            .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP));
+                    aPendComm = aPendComm.add(resolveOrderCommission(o, amb));
                 }
             }
             BigDecimal aGiftComm = ambGifts.stream()
-                    .filter(g -> g.getStatus() == GiftRequestStatus.COMPLETED || g.getStatus() == GiftRequestStatus.QUOTED)
+                    .filter(g -> g.getStatus() == GiftRequestStatus.COMPLETED)
                     .map(GiftSetRequest::getEstimatedCommission)
                     .filter(Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -488,9 +516,12 @@ public class AmbassadorService {
                 giftRequests.size(),
                 totalGiftBudget,
                 totalGiftCommission,
+                totalPendingGiftCommission,
                 minCommRate,
                 maxCommRate,
                 partnerDiscountRate,
+                AmbassadorResponse.PARTNER_DISCOUNT_CAP,
+                GiftSetRequestService.SERVICE_COMMISSION_RATE,
                 new B2AAnalyticsResponse.StatusBreakdown(
                         completedOrders, shippingOrders, pendingOrders, cancelledOrders,
                         completedGifts, quotedGifts, newGifts, cancelledGifts
@@ -500,6 +531,15 @@ public class AmbassadorService {
                 dailySeries,
                 topProducts
         );
+    }
+
+    private BigDecimal resolveOrderCommission(Order order, Ambassador ambassador) {
+        if (order.getCommissionAmount() != null) {
+            return order.getCommissionAmount();
+        }
+        return order.getFinalTotal()
+                .multiply(ambassador.getCommissionRate())
+                .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
     }
 
     private String resolveTier(BigDecimal completedRevenue) {

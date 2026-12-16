@@ -12,7 +12,11 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     Optional<AppUser> findByUsernameIgnoreCase(String username);
 
+    Optional<AppUser> findByEmailIgnoreCase(String email);
+
     Optional<AppUser> findByAmbassadorCodeIgnoreCase(String ambassadorCode);
 
     boolean existsByUsernameIgnoreCase(String username);
+
+    boolean existsByEmailIgnoreCase(String email);
 }

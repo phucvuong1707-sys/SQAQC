@@ -7,12 +7,16 @@ import {
   Ban,
   Check,
   Copy,
+  Eye,
   Gift,
+  KeyRound,
   Leaf,
   LogIn,
   MapPin,
   Package,
   PackageSearch,
+  Pencil,
+  Printer,
   RotateCcw,
   ShoppingBag,
   Sparkles,
@@ -22,6 +26,8 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { AddressMapPickerModal } from '../components/customer/AddressMapPickerModal';
+import { resolveAmbassadorAvatar } from '../data/b2aPagesContent';
 import {
   DualSegmentBarCard,
   DualSegmentRow,
@@ -55,6 +61,7 @@ import {
 
 interface CustomerProfilePageProps {
   currentUser: AuthUser | null;
+  onUserUpdated?: (user: AuthUser) => void;
   products: Product[];
   vouchers: Voucher[];
   selectedAmbassador: Ambassador | null;
@@ -89,6 +96,7 @@ function formatCompactVND(amount: number): string {
 
 export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
   currentUser,
+  onUserUpdated,
   products,
   vouchers,
   selectedAmbassador,
@@ -107,6 +115,37 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [detailOrder, setDetailOrder] = useState<Order | null>(null);
+
+  // Profile & Password edit modal states
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editTab, setEditTab] = useState<'profile' | 'password'>('profile');
+  const [profileFullName, setProfileFullName] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [profileAddress, setProfileAddress] = useState('');
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const openEditProfileModal = (tab: 'profile' | 'password' = 'profile') => {
+    if (!currentUser) return;
+    setProfileFullName(currentUser.fullName || '');
+    setProfilePhone(currentUser.phone || '');
+    setProfileEmail(currentUser.email || '');
+    setProfileAddress(currentUser.defaultAddress || '');
+    setProfileAvatarUrl(currentUser.avatarUrl || '');
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setEditTab(tab);
+    setEditModalOpen(true);
+  };
 
   const loadMyOrders = useCallback(async () => {
     if (!currentUser) {
@@ -181,7 +220,7 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
     const completionRate =
       myOrders.length > 0 ? Math.round((statusCounts.COMPLETED / myOrders.length) * 100) : 0;
     const savingRate =
-      totalGross > 0 ? Math.round((totalSaved / totalGross) * 100) : selectedAmbassador?.partnerDiscountRate ?? 0;
+      totalGross > 0 && totalSaved > 0 ? Math.round((totalSaved / totalGross) * 100) : 0;
 
     return {
       totalOrders: myOrders.length,
@@ -263,6 +302,12 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
         percent: insights.totalOrders > 0 ? Math.round((insights.statusCounts.PENDING / total) * 100) : 0,
         rightText: `${insights.statusCounts.PENDING} đơn`,
       },
+      {
+        id: 'cancelled',
+        label: 'Đã hủy',
+        percent: insights.totalOrders > 0 ? Math.round((insights.statusCounts.CANCELLED / total) * 100) : 0,
+        rightText: `${insights.statusCounts.CANCELLED} đơn`,
+      },
     ];
   }, [insights]);
 
@@ -314,7 +359,8 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
   };
 
   const handleReorder = (order: Order) => {
-    let addedCount = 0;
+    let addedProducts = 0;
+    let totalUnits = 0;
     let unavailableCount = 0;
     for (const item of order.items) {
       if (!item.productId) {
@@ -326,21 +372,85 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
         unavailableCount += 1;
         continue;
       }
-      onAddToCart(liveProd, 1);
-      addedCount += 1;
+      const qtyToAdd = Math.max(1, Math.min(item.quantity, liveProd.stock));
+      onAddToCart(liveProd, qtyToAdd);
+      addedProducts += 1;
+      totalUnits += qtyToAdd;
     }
-    if (addedCount === 0) {
+    if (addedProducts === 0) {
       notify(
         'warning',
         'Không thể mua lại đơn hàng này',
         'Các sản phẩm trong đơn hiện tạm hết hàng hoặc không còn kinh doanh.'
       );
-    } else if (unavailableCount > 0) {
+      return;
+    }
+    if (unavailableCount > 0) {
       notify(
         'info',
-        `Đã thêm ${addedCount} sản phẩm vào giỏ`,
+        `Đã thêm ${totalUnits} sản phẩm vào giỏ`,
         `${unavailableCount} sản phẩm còn lại hiện đã hết hàng.`
       );
+    } else {
+      notify('success', `Đã thêm lại ${totalUnits} sản phẩm từ đơn ${order.orderCode}`);
+    }
+    onOpenCart?.();
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const cleanPhone = profilePhone.trim().replace(/\s+/g, '');
+    if (!profileFullName.trim()) {
+      notify('warning', 'Thiếu họ tên', 'Vui lòng nhập họ tên hiển thị.');
+      return;
+    }
+    if (!/^[0-9]{9,12}$/.test(cleanPhone)) {
+      notify('warning', 'SĐT chưa hợp lệ', 'Số điện thoại phải gồm 9–12 chữ số.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const updated = await api.updateProfile({
+        fullName: profileFullName.trim(),
+        phone: cleanPhone,
+        email: profileEmail.trim() || undefined,
+        defaultAddress: profileAddress.trim() || undefined,
+        avatarUrl: profileAvatarUrl.trim(),
+      });
+      onUserUpdated?.(updated);
+      notify('success', 'Đã cập nhật hồ sơ cá nhân');
+      setEditModalOpen(false);
+    } catch (err) {
+      notify('error', 'Cập nhật thất bại', err instanceof Error ? err.message : 'Vui lòng thử lại');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPassword || !newPassword) {
+      notify('warning', 'Thiếu mật khẩu', 'Vui lòng nhập mật khẩu hiện tại và mật khẩu mới.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      notify('warning', 'Mật khẩu mới quá ngắn', 'Mật khẩu mới phải từ 6 ký tự trở lên.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      notify('warning', 'Mật khẩu xác nhận chưa khớp', 'Vui lòng nhập lại mật khẩu mới giống nhau.');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await api.changePassword({ currentPassword, newPassword });
+      notify('success', 'Đã đổi mật khẩu thành công');
+      setEditModalOpen(false);
+    } catch (err) {
+      notify('error', 'Đổi mật khẩu thất bại', err instanceof Error ? err.message : 'Kiểm tra lại mật khẩu hiện tại');
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -469,16 +579,19 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
       {/* 2. Profile Hero + 3 Stepped Vertical KPI Bars */}
       <SnappyProfileHeader
         name={currentUser.fullName}
+        avatarUrl={currentUser.avatarUrl}
         initials={getInitials(currentUser.fullName || currentUser.username)}
         avatarGradientClass="from-[#FDE68A] via-[#FBCFE8] to-[#DDD6FE]"
         verifiedColorClass="bg-[#3B82F6]"
-        onEditOrQuickAction={() => onNavigateTab('gift-service')}
-        quickActionTitle="Đặt Set Quà Sen thiết kế riêng"
+        onEditOrQuickAction={() => openEditProfileModal('profile')}
+        quickActionTitle="Chỉnh sửa hồ sơ & đổi mật khẩu"
+        quickActionIcon={<Pencil className="h-4 w-4" />}
         inlineStats={[
           { value: insights.totalOrders, label: 'Đơn đã đặt' },
           { value: activeVouchers.length, label: 'Ưu đãi khả dụng' },
           { label: `@${currentUser.username}` },
           ...(currentUser.phone ? [{ label: currentUser.phone }] : []),
+          ...(currentUser.email ? [{ label: currentUser.email }] : []),
         ]}
         badges={badges}
         kpiBars={[
@@ -510,8 +623,8 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
             label: 'Tiết kiệm',
             value: formatCompactVND(insights.totalSaved),
             sublabel: `Chi: ${formatCompactVND(insights.totalSpent)}`,
-            trendText: `+${insights.savingRate}%`,
-            trendDirection: 'up',
+            trendText: insights.savingRate > 0 ? `+${insights.savingRate}%` : 'Chưa phát sinh',
+            trendDirection: insights.savingRate > 0 ? 'up' : 'neutral',
             tone: 'emerald',
             heightClass: 'min-h-[186px] sm:min-h-[204px]',
             onClick: () => setBoardFilter('VOUCHERS'),
@@ -550,6 +663,16 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
             title="Hoạt động & Đơn hàng"
             activeTabId={boardFilter}
             onTabChange={(id) => setBoardFilter(id as BoardFilter)}
+            rightAction={
+              <button
+                type="button"
+                onClick={() => openEditProfileModal('profile')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEBF0] bg-white px-3.5 py-1.5 text-xs font-medium text-[#14121a] transition hover:border-[#7C3AED] hover:text-[#6D28D9]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Chỉnh sửa hồ sơ</span>
+              </button>
+            }
             tabs={[
               { id: 'ALL', label: 'Tất cả', count: myOrders.length },
               { id: 'PENDING', label: 'Chờ xác nhận', count: insights.statusCounts.PENDING },
@@ -661,7 +784,7 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                     {selectedAmbassador ? (
                       <>
                         <img
-                          src={selectedAmbassador.avatarUrl}
+                          src={resolveAmbassadorAvatar(selectedAmbassador)}
                           alt={selectedAmbassador.name}
                           className="h-14 w-14 rounded-full object-cover ring-2 ring-white"
                         />
@@ -684,11 +807,11 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('products')}
+                  onClick={() => onNavigateTab(selectedAmbassador ? 'products' : 'ambassadors')}
                   className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#ECEBF0] bg-[#FAFAFC] px-3 py-2 text-xs font-semibold text-[#14121a] transition hover:border-[#7C3AED] hover:text-[#6D28D9]"
                 >
                   <Wallet className="h-3.5 w-3.5" />
-                  <span>{selectedAmbassador ? 'Mua sắm với mã ưu đãi' : 'Khám phá Cửa hàng Sen'}</span>
+                  <span>{selectedAmbassador ? 'Mua sắm với mã ưu đãi' : 'Chọn Đại sứ Xanh'}</span>
                 </button>
               </article>
             </div>
@@ -783,14 +906,24 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleReorder(order)}
-                          title="Mua lại sản phẩm trong đơn này"
-                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F7F7F9] text-[#374151] transition hover:bg-[#14121a] hover:text-white"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDetailOrder(order)}
+                            title="Xem chi tiết phiếu đơn"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F7F7F9] text-[#374151] transition hover:bg-[#5e27f7] hover:text-white"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReorder(order)}
+                            title="Mua lại sản phẩm trong đơn này"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F7F7F9] text-[#374151] transition hover:bg-[#14121a] hover:text-white"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Visual Product Preview Banner */}
@@ -938,6 +1071,313 @@ export const CustomerProfilePage: React.FC<CustomerProfilePageProps> = ({
           </div>,
           document.body
         )}
+
+      {/* Order Detail / Printable Receipt Modal */}
+      {detailOrder &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0d0b14]/55 p-4 backdrop-blur-sm"
+            onClick={() => setDetailOrder(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Chi tiết đơn hàng ${detailOrder.orderCode}`}
+              className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#ecebf0] pb-4">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5e27f7]">
+                    Phiếu đơn hàng LotusShop
+                  </p>
+                  <h3 className="mt-0.5 font-mono text-lg font-bold text-[#14121a]">
+                    {detailOrder.orderCode}
+                  </h3>
+                  <p className="text-xs text-[#6f6d78]">
+                    {formatDateTime(detailOrder.createdAt)} • {ORDER_STATUS_META[detailOrder.status].label}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailOrder(null)}
+                  className="rounded-full p-1.5 text-[#6f6d78] transition hover:bg-[#f7f7f9] hover:text-[#14121a]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-1.5 rounded-2xl bg-[#f7f7f9] p-4 text-xs text-[#3a3745]">
+                <p>
+                  <strong>Người nhận:</strong> {detailOrder.customerName} ({detailOrder.customerPhone})
+                </p>
+                <p>
+                  <strong>Địa chỉ:</strong> {detailOrder.customerAddress}
+                </p>
+                {detailOrder.ambassadorCode && (
+                  <p>
+                    <strong>Đại sứ đồng hành:</strong> {detailOrder.ambassadorCode}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 divide-y divide-[#ecebf0] text-xs">
+                {detailOrder.items.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between py-2">
+                    <span className="text-[#14121a]">
+                      {item.productName} × <strong>{item.quantity}</strong>
+                    </span>
+                    <span className="font-mono font-semibold text-[#14121a]">
+                      {formatVND(item.lineTotal)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 space-y-1 border-t border-[#ecebf0] pt-3 text-xs">
+                <div className="flex justify-between text-[#6f6d78]">
+                  <span>Tạm tính</span>
+                  <span>{formatVND(detailOrder.subtotal)}</span>
+                </div>
+                {detailOrder.discountAmount > 0 && (
+                  <div className="flex justify-between text-[#5e27f7]">
+                    <span>Giảm giá {detailOrder.voucherCode ? `(${detailOrder.voucherCode})` : ''}</span>
+                    <span>-{formatVND(detailOrder.discountAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm font-bold text-[#14121a]">
+                  <span>Tổng thanh toán</span>
+                  <span className="text-[#ff559d]">{formatVND(detailOrder.finalTotal)}</span>
+                </div>
+              </div>
+
+              <div className="mt-5 flex justify-end gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="btn-outline-pill !py-2 !text-xs"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>In phiếu đơn</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailOrder(null)}
+                  className="btn-violet !py-2 !text-xs"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Profile & Password Edit Modal */}
+      {editModalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0d0b14]/55 p-4 backdrop-blur-sm"
+            onClick={() => setEditModalOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Chỉnh sửa hồ sơ khách hàng"
+              className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#ecebf0] pb-4">
+                <div>
+                  <h3 className="font-display text-lg font-semibold text-[#14121a]">
+                    Cài đặt Tài khoản &amp; Hồ sơ
+                  </h3>
+                  <p className="text-xs text-[#6f6d78]">
+                    Thông tin cập nhật được lưu trực tiếp xuống cơ sở dữ liệu MariaDB.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(false)}
+                  className="rounded-full p-1.5 text-[#6f6d78] transition hover:bg-[#f7f7f9] hover:text-[#14121a]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-4 inline-flex rounded-full bg-[#f7f7f9] p-1">
+                <button
+                  type="button"
+                  onClick={() => setEditTab('profile')}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition ${
+                    editTab === 'profile' ? 'bg-[#14121a] text-white' : 'text-[#6f6d78]'
+                  }`}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Hồ sơ cá nhân
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditTab('password')}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition ${
+                    editTab === 'password' ? 'bg-[#5e27f7] text-white' : 'text-[#6f6d78]'
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Đổi mật khẩu
+                </button>
+              </div>
+
+              {editTab === 'profile' ? (
+                <form onSubmit={handleSaveProfile} className="mt-4 space-y-3.5" noValidate>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                        Họ và tên <span className="text-[#ff559d]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={profileFullName}
+                        onChange={(e) => setProfileFullName(e.target.value)}
+                        className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                        Số điện thoại <span className="text-[#ff559d]">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        value={profilePhone}
+                        onChange={(e) => setProfilePhone(e.target.value)}
+                        className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      Email liên hệ
+                    </label>
+                    <input
+                      type="email"
+                      value={profileEmail}
+                      onChange={(e) => setProfileEmail(e.target.value)}
+                      placeholder="name@domain.vn"
+                      className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="block text-xs font-medium text-[#3a3745]">
+                        Địa chỉ giao hàng mặc định
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setMapPickerOpen(true)}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#f3eeff] px-2.5 py-0.5 text-[11px] font-semibold text-[#5e27f7]"
+                      >
+                        <MapPin className="h-3 w-3" />
+                        Chọn trên bản đồ
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={profileAddress}
+                      onChange={(e) => setProfileAddress(e.target.value)}
+                      placeholder="Số nhà, đường, phường/xã, quận/huyện..."
+                      className="w-full resize-none rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      URL ảnh đại diện (để trống dùng chữ cái viết tắt)
+                    </label>
+                    <input
+                      type="url"
+                      value={profileAvatarUrl}
+                      onChange={(e) => setProfileAvatarUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditModalOpen(false)}
+                      className="btn-outline-pill !py-2 !text-xs"
+                    >
+                      Hủy
+                    </button>
+                    <button type="submit" disabled={savingProfile} className="btn-violet !py-2 !text-xs">
+                      {savingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleChangePassword} className="mt-4 space-y-3.5" noValidate>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      Mật khẩu hiện tại <span className="text-[#ff559d]">*</span>
+                    </label>
+                    <input
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      Mật khẩu mới (tối thiểu 6 ký tự) <span className="text-[#ff559d]">*</span>
+                    </label>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#3a3745]">
+                      Xác nhận mật khẩu mới <span className="text-[#ff559d]">*</span>
+                    </label>
+                    <input
+                      type="password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      className="w-full rounded-[13px] border border-[#e2e1e8] px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditModalOpen(false)}
+                      className="btn-outline-pill !py-2 !text-xs"
+                    >
+                      Hủy
+                    </button>
+                    <button type="submit" disabled={savingPassword} className="btn-violet !py-2 !text-xs">
+                      {savingPassword ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+
+      <AddressMapPickerModal
+        open={mapPickerOpen}
+        initialAddress={profileAddress}
+        onClose={() => setMapPickerOpen(false)}
+        onConfirm={(addr) => setProfileAddress(addr)}
+        notify={notify}
+      />
     </div>
   );
 };

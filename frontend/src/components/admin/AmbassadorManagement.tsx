@@ -3,13 +3,17 @@ import {
   Award,
   CheckCircle2,
   Coins,
+  Download,
+  Edit3,
   PauseCircle,
   Percent,
+  Plus,
   Search,
   TrendingUp,
   X,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { resolveAmbassadorAvatar } from '../../data/b2aPagesContent';
 import { AdminAmbassador } from '../../types';
 import { formatVND } from '../../utils/format';
 import { ConfirmModal } from '../ConfirmModal';
@@ -44,6 +48,140 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
   const [discountInput, setDiscountInput] = useState('');
   const [rateError, setRateError] = useState<string | null>(null);
   const [savingRate, setSavingRate] = useState(false);
+
+  // Create / Full Edit Ambassador Modal states
+  const [ambModalOpen, setAmbModalOpen] = useState(false);
+  const [editingAmb, setEditingAmb] = useState<AdminAmbassador | null>(null);
+  const [ambCode, setAmbCode] = useState('');
+  const [ambName, setAmbName] = useState('');
+  const [ambSegment, setAmbSegment] = useState('');
+  const [ambPhone, setAmbPhone] = useState('');
+  const [ambEmail, setAmbEmail] = useState('');
+  const [ambBio, setAmbBio] = useState('');
+  const [ambAvatarUrl, setAmbAvatarUrl] = useState('');
+  const [ambCommRate, setAmbCommRate] = useState('10');
+  const [ambDiscRate, setAmbDiscRate] = useState('5');
+  const [ambActive, setAmbActive] = useState(true);
+  const [ambUsername, setAmbUsername] = useState('');
+  const [ambPassword, setAmbPassword] = useState('');
+  const [savingAmb, setSavingAmb] = useState(false);
+
+  const openCreateAmbModal = () => {
+    setEditingAmb(null);
+    setAmbCode('AMB-');
+    setAmbName('');
+    setAmbSegment('Cộng đồng Sinh viên UEH');
+    setAmbPhone('');
+    setAmbEmail('');
+    setAmbBio('');
+    setAmbAvatarUrl('');
+    setAmbCommRate('10');
+    setAmbDiscRate('5');
+    setAmbActive(true);
+    setAmbUsername('');
+    setAmbPassword('');
+    setAmbModalOpen(true);
+  };
+
+  const openEditAmbModal = (amb: AdminAmbassador) => {
+    setEditingAmb(amb);
+    setAmbCode(amb.code);
+    setAmbName(amb.name);
+    setAmbSegment(amb.segment);
+    setAmbPhone(amb.phone);
+    setAmbEmail(amb.email);
+    setAmbBio(amb.bio ?? '');
+    setAmbAvatarUrl(amb.avatarUrl || '');
+    setAmbCommRate(String(amb.commissionRate));
+    setAmbDiscRate(String(amb.partnerDiscountRate));
+    setAmbActive(amb.active);
+    setAmbModalOpen(true);
+  };
+
+  const handleSaveAmbassador = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = ambCode.trim().toUpperCase();
+    const cleanPhone = ambPhone.trim().replace(/\s+/g, '');
+    if (!editingAmb && !/^AMB-[A-Z0-9_-]{2,30}$/.test(cleanCode)) {
+      notify('warning', 'Mã Đại sứ không hợp lệ', 'Mã Đại sứ nên bắt đầu bằng AMB- và gồm chữ hoa/số.');
+      return;
+    }
+    if (!ambName.trim() || !ambSegment.trim() || !ambEmail.trim() || !ambBio.trim()) {
+      notify('warning', 'Thiếu thông tin bắt buộc', 'Vui lòng nhập đầy đủ Tên, Phân khúc, Email và Giới thiệu.');
+      return;
+    }
+    if (!/^[0-9]{9,12}$/.test(cleanPhone)) {
+      notify('warning', 'SĐT không hợp lệ', 'Số điện thoại phải gồm 9–12 chữ số.');
+      return;
+    }
+    setSavingAmb(true);
+    try {
+      if (editingAmb) {
+        await api.updateAdminAmbassador(editingAmb.id, {
+          name: ambName.trim(),
+          segment: ambSegment.trim(),
+          phone: cleanPhone,
+          email: ambEmail.trim(),
+          bio: ambBio.trim(),
+          avatarUrl: ambAvatarUrl.trim() || undefined,
+          commissionRate: Number(ambCommRate),
+          partnerDiscountRate: Number(ambDiscRate),
+          active: ambActive,
+        });
+        notify('success', `Đã cập nhật Đại sứ ${editingAmb.code}`);
+      } else {
+        await api.createAdminAmbassador({
+          code: cleanCode,
+          name: ambName.trim(),
+          segment: ambSegment.trim(),
+          phone: cleanPhone,
+          email: ambEmail.trim(),
+          bio: ambBio.trim(),
+          avatarUrl: ambAvatarUrl.trim() || undefined,
+          commissionRate: Number(ambCommRate),
+          partnerDiscountRate: Number(ambDiscRate),
+          createAccount: Boolean(ambUsername.trim() && ambPassword.trim()),
+          username: ambUsername.trim() || undefined,
+          password: ambPassword.trim() || undefined,
+        });
+        notify('success', `Đã thêm Đại sứ mới ${cleanCode}`);
+      }
+      await onChanged();
+      setAmbModalOpen(false);
+    } catch (err) {
+      notify('error', 'Lưu Đại sứ thất bại', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingAmb(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (filtered.length === 0) {
+      notify('info', 'Không có Đại sứ để xuất CSV');
+      return;
+    }
+    const header = ['MaDaiSu', 'Ten', 'PhanKhuc', 'SDT', 'Email', 'HH%', 'UuDai%', 'DoanhThu', 'QuyHH', 'TrangThai'];
+    const rows = filtered.map((a) => [
+      a.code,
+      `"${a.name.replace(/"/g, '""')}"`,
+      `"${a.segment.replace(/"/g, '""')}"`,
+      a.phone,
+      a.email,
+      a.commissionRate,
+      a.partnerDiscountRate,
+      a.completedNetRevenue,
+      a.totalPayoutEligible,
+      a.active ? 'ACTIVE' : 'INACTIVE',
+    ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'lotusshop-ambassadors.csv';
+    link.click();
+    URL.revokeObjectURL(link.href);
+    notify('success', 'Đã xuất danh sách Đại sứ CSV');
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -206,7 +344,7 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="relative sm:w-64">
+            <div className="relative sm:w-56">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
               <input
                 type="text"
@@ -239,6 +377,24 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-[#14121a] hover:border-[#5e27f7]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>CSV</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openCreateAmbModal}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#111827] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#231f31]"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#ffce2b]" />
+              <span>Thêm Đại sứ</span>
+            </button>
           </div>
         </div>
       </section>
@@ -282,7 +438,7 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         <img
-                          src={amb.avatarUrl || '/images/lotus-favicon.svg?v=6'}
+                          src={resolveAmbassadorAvatar(amb)}
                           alt={amb.name}
                           className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-[#f3eeff]"
                         />
@@ -350,6 +506,14 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
                     </td>
                     <td className="px-5 py-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditAmbModal(amb)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#14121a] transition hover:border-[#5e27f7] hover:text-[#5e27f7]"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Sửa</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => openCommissionModal(amb)}
@@ -500,6 +664,200 @@ export const AmbassadorManagement: React.FC<AmbassadorManagementProps> = ({
         onConfirm={() => void handleConfirmToggleStatus()}
         onCancel={() => setStatusTarget(null)}
       />
+
+      {ambModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d0b14]/55 p-4 backdrop-blur-sm"
+          onClick={() => setAmbModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingAmb ? 'Cập nhật hồ sơ Đại sứ' : 'Thêm Đại sứ mới'}
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+              <h3 className="font-display text-lg font-semibold text-[#14121a]">
+                {editingAmb ? `Cập nhật Đại sứ ${editingAmb.code}` : 'Thêm Đại sứ B2A2C Mới'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAmbModalOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f5f5f7] text-[#14121a]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAmbassador} className="mt-4 space-y-3.5" noValidate>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {!editingAmb && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                      Mã Đại sứ *
+                    </label>
+                    <input
+                      type="text"
+                      value={ambCode}
+                      onChange={(e) => setAmbCode(e.target.value.toUpperCase())}
+                      placeholder="AMB-CLBXANH"
+                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2 font-mono text-sm uppercase text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                )}
+                <div className={editingAmb ? 'sm:col-span-2' : ''}>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Tên Đại sứ / CLB *
+                  </label>
+                  <input
+                    type="text"
+                    value={ambName}
+                    onChange={(e) => setAmbName(e.target.value)}
+                    placeholder="Nguyễn Văn A / CLB..."
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Phân khúc / Cộng đồng *
+                  </label>
+                  <input
+                    type="text"
+                    value={ambSegment}
+                    onChange={(e) => setAmbSegment(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Số điện thoại *
+                  </label>
+                  <input
+                    type="tel"
+                    value={ambPhone}
+                    onChange={(e) => setAmbPhone(e.target.value)}
+                    placeholder="0901234567"
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">Email *</label>
+                  <input
+                    type="email"
+                    value={ambEmail}
+                    onChange={(e) => setAmbEmail(e.target.value)}
+                    placeholder="ambassador@lotusshop.vn"
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    URL ảnh đại diện
+                  </label>
+                  <input
+                    type="text"
+                    value={ambAvatarUrl}
+                    onChange={(e) => setAmbAvatarUrl(e.target.value)}
+                    placeholder="/images/ambassadors/..."
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Hoa hồng (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step={0.5}
+                    value={ambCommRate}
+                    onChange={(e) => setAmbCommRate(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Ưu đãi khách hàng (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    step={0.5}
+                    value={ambDiscRate}
+                    onChange={(e) => setAmbDiscRate(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                  Giới thiệu Đại sứ *
+                </label>
+                <textarea
+                  rows={2}
+                  value={ambBio}
+                  onChange={(e) => setAmbBio(e.target.value)}
+                  className="w-full resize-none rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+
+              {!editingAmb && (
+                <div className="rounded-xl bg-[#f7f7f9] p-3 text-xs space-y-2">
+                  <p className="font-semibold text-[#3a3745]">
+                    Tùy chọn cấp sẵn tài khoản đăng nhập Portal Đại sứ:
+                  </p>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={ambUsername}
+                      onChange={(e) => setAmbUsername(e.target.value)}
+                      placeholder="Username (để trống nếu chưa tạo)"
+                      className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                    <input
+                      type="password"
+                      value={ambPassword}
+                      onChange={(e) => setAmbPassword(e.target.value)}
+                      placeholder="Mật khẩu (≥ 6 ký tự)"
+                      className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAmbModalOpen(false)}
+                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-[#14121a]"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAmb}
+                  className="rounded-xl bg-[#111827] px-5 py-2 text-xs font-semibold text-white hover:bg-[#5e27f7] disabled:opacity-60"
+                >
+                  {savingAmb ? 'Đang lưu...' : editingAmb ? 'Lưu thay đổi' : 'Tạo Đại sứ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

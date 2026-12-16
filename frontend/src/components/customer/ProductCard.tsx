@@ -24,10 +24,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <article className="group flex flex-col overflow-hidden rounded-[22px] bg-white p-3.5 shadow-[0_4px_20px_rgba(20,18,26,0.03)] ring-1 ring-[#ecebf0] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(20,18,26,0.08)] hover:ring-[#5e27f7]/35">
       {/* Image */}
-      <div
+      <button
+        type="button"
         onClick={() => onInspectProduct?.(product)}
-        className={`relative aspect-[4/3] overflow-hidden rounded-[16px] bg-[#f7f7f9] ${
-          onInspectProduct ? 'cursor-pointer' : ''
+        disabled={!onInspectProduct}
+        aria-label={`Xem chi tiết ${product.name}`}
+        className={`relative aspect-[4/3] w-full overflow-hidden rounded-[16px] bg-[#f7f7f9] text-left ${
+          onInspectProduct ? 'cursor-pointer' : 'cursor-default'
         }`}
       >
         <img
@@ -69,18 +72,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             </span>
           ) : null}
         </div>
-      </div>
+      </button>
 
       {/* Content */}
       <div className="flex flex-1 flex-col px-1 pt-3.5">
-        <h3
+        <button
+          type="button"
           onClick={() => onInspectProduct?.(product)}
-          className={`line-clamp-2 text-[15px] font-medium leading-snug text-[#14121a] ${
-            onInspectProduct ? 'cursor-pointer transition hover:text-[#5e27f7]' : ''
-          }`}
+          disabled={!onInspectProduct}
+          className={`text-left ${onInspectProduct ? 'cursor-pointer' : 'cursor-default'}`}
         >
-          {product.name}
-        </h3>
+          <h3
+            className={`line-clamp-2 text-[15px] font-medium leading-snug text-[#14121a] ${
+              onInspectProduct ? 'transition hover:text-[#5e27f7]' : ''
+            }`}
+          >
+            {product.name}
+          </h3>
+        </button>
 
         {product.description && (
           <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#6f6d78]">

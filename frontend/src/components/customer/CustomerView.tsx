@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { AmbassadorCustomerPage } from '../../pages/AmbassadorCustomerPage';
 import { B2AImpactPage } from '../../pages/B2AImpactPage';
 import { CustomerProfilePage } from '../../pages/CustomerProfilePage';
@@ -7,6 +7,7 @@ import { ProductsPage } from '../../pages/ProductsPage';
 import {
   Ambassador,
   AuthUser,
+  B2AAnalytics,
   CartItem,
   CustomerTab,
   Product,
@@ -21,9 +22,12 @@ import { OrderLookup } from './OrderLookup';
 interface CustomerViewProps {
   activeTab: CustomerTab;
   onTabChange: (tab: CustomerTab) => void;
+  inspectedProductId: number | null;
+  onNavigateProduct: (productId: number | null) => void;
   products: Product[];
   vouchers: Voucher[];
   ambassadors: Ambassador[];
+  b2aAnalytics: B2AAnalytics | null;
   selectedAmbassador: Ambassador | null;
   onSelectAmbassador: (amb: Ambassador | null) => void;
   loadingProducts: boolean;
@@ -38,6 +42,7 @@ interface CustomerViewProps {
   onOpenCart?: () => void;
   lookupInitialPhone?: string;
   currentUser?: AuthUser | null;
+  onUserUpdated?: (user: AuthUser) => void;
   onRequestLogin?: () => void;
   onOpenAmbassadorPortal: () => void;
   onOrderCancelled: () => Promise<void> | void;
@@ -52,9 +57,12 @@ interface CustomerViewProps {
 export const CustomerView: React.FC<CustomerViewProps> = ({
   activeTab,
   onTabChange,
+  inspectedProductId,
+  onNavigateProduct,
   products,
   vouchers,
   ambassadors,
+  b2aAnalytics,
   selectedAmbassador,
   onSelectAmbassador,
   loadingProducts,
@@ -69,18 +77,14 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
   onOpenCart,
   lookupInitialPhone,
   currentUser,
+  onUserUpdated,
   onRequestLogin,
   onOpenAmbassadorPortal,
   onOrderCancelled,
   onGiftRequestCreated,
   notify,
 }) => {
-  const [onlyAmbassadorCurated, setOnlyAmbassadorCurated] = useState(false);
-  const [inspectedProductId, setInspectedProductId] = useState<number | null>(null);
-
-  useEffect(() => {
-    setInspectedProductId(null);
-  }, [activeTab]);
+  const [onlyAmbassadorCurated, setOnlyAmbassadorCurated] = React.useState(false);
 
   const inspectedProduct =
     inspectedProductId !== null
@@ -88,8 +92,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
       : null;
 
   const handleOpenProductDetail = (product: Product) => {
-    setInspectedProductId(product.id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    onNavigateProduct(product.id);
   };
 
   if (inspectedProduct && (activeTab === 'store' || activeTab === 'products')) {
@@ -102,13 +105,14 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
         vouchers={vouchers}
         selectedAmbassador={selectedAmbassador}
         cartQuantity={cartQty}
-        onBack={() => setInspectedProductId(null)}
+        onBack={() => onNavigateProduct(null)}
         onSelectProduct={handleOpenProductDetail}
         onAddToCart={onAddToCart}
         onBuyNow={(p, qty) => {
           onAddToCart(p, qty);
           onOpenCart?.();
         }}
+        onOpenCart={onOpenCart}
         notify={notify}
       />
     );
@@ -121,6 +125,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
           products={products}
           vouchers={vouchers}
           ambassadors={ambassadors}
+          b2aAnalytics={b2aAnalytics}
           selectedAmbassador={selectedAmbassador}
           onSelectAmbassador={onSelectAmbassador}
           loadingProducts={loadingProducts}
@@ -154,6 +159,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
           cartItems={cartItems}
           onAddToCart={onAddToCart}
           onInspectProduct={handleOpenProductDetail}
+          onOpenCart={onOpenCart}
           selectedAmbassador={selectedAmbassador}
           onlyAmbassadorCurated={onlyAmbassadorCurated}
           onToggleAmbassadorCurated={setOnlyAmbassadorCurated}
@@ -168,9 +174,11 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
 
       {activeTab === 'ecosystem' && (
         <EcosystemPage
+          viewerRole="customer"
           products={products}
           ambassadors={ambassadors}
           vouchers={vouchers}
+          b2aAnalytics={b2aAnalytics}
           selectedAmbassador={selectedAmbassador}
           onSelectAmbassador={(amb, openProducts) => {
             onSelectAmbassador(amb);
@@ -192,9 +200,11 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
 
       {activeTab === 'b2a-impact' && (
         <B2AImpactPage
+          viewerRole="customer"
           products={products}
           ambassadors={ambassadors}
           vouchers={vouchers}
+          b2aAnalytics={b2aAnalytics}
           selectedAmbassador={selectedAmbassador}
           onSelectAmbassador={(amb, openProducts) => {
             onSelectAmbassador(amb);
@@ -220,6 +230,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
 
       {activeTab === 'ambassadors' && (
         <AmbassadorCustomerPage
+          viewerRole="customer"
           ambassadors={ambassadors}
           products={products}
           vouchers={vouchers}
@@ -238,6 +249,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
             }
           }}
           onAddToCart={onAddToCart}
+          onInspectProduct={handleOpenProductDetail}
           onNavigateTab={onTabChange}
           onOpenAmbassadorPortal={onOpenAmbassadorPortal}
           notify={notify}
@@ -248,6 +260,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
         <CustomGiftRequestView
           ambassadors={ambassadors}
           selectedAmbassador={selectedAmbassador}
+          currentUser={currentUser ?? null}
           onRequestCreated={onGiftRequestCreated}
           notify={notify}
         />
@@ -266,6 +279,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
       {activeTab === 'profile' && (
         <CustomerProfilePage
           currentUser={currentUser ?? null}
+          onUserUpdated={onUserUpdated}
           products={products}
           vouchers={vouchers}
           selectedAmbassador={selectedAmbassador}

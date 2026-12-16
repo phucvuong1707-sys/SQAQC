@@ -21,13 +21,16 @@ import {
   EcosystemNodeId,
   VALUE_CHAIN_STEPS,
 } from '../data/pagesContent';
-import { Ambassador, CustomerTab, Product, Voucher } from '../types';
-import { formatVND } from '../utils/format';
+import { resolveAmbassadorAvatar } from '../data/b2aPagesContent';
+import { Ambassador, B2AAnalytics, CustomerTab, Product, Voucher } from '../types';
+import { buildReferralLink, formatVND } from '../utils/format';
 
 interface EcosystemPageProps {
+  viewerRole?: 'customer' | 'ambassador';
   products: Product[];
   ambassadors: Ambassador[];
   vouchers: Voucher[];
+  b2aAnalytics?: B2AAnalytics | null;
   selectedAmbassador: Ambassador | null;
   onSelectAmbassador: (amb: Ambassador, openProducts?: boolean) => void;
   onNavigateTab: (tab: CustomerTab) => void;
@@ -46,6 +49,7 @@ const NODE_ICONS: Record<EcosystemNodeId, React.ReactNode> = {
 };
 
 export const EcosystemPage: React.FC<EcosystemPageProps> = ({
+  viewerRole = 'customer',
   products,
   ambassadors,
   vouchers,
@@ -224,10 +228,20 @@ export const EcosystemPage: React.FC<EcosystemPageProps> = ({
 
               <button
                 type="button"
-                onClick={() => onNavigateTab(activeNode.targetTab)}
+                onClick={() =>
+                  onNavigateTab(
+                    viewerRole === 'ambassador' && activeNode.targetTab === 'gift-service'
+                      ? 'ambassadors'
+                      : activeNode.targetTab
+                  )
+                }
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-[13px] bg-[#ff6bab] px-5 py-3 text-sm font-medium text-white shadow-lg transition hover:bg-[#ff559d]"
               >
-                <span>{activeNode.ctaLabel}</span>
+                <span>
+                  {viewerRole === 'ambassador' && activeNode.targetTab === 'gift-service'
+                    ? 'Xem Góc Tuyển Chọn của tôi'
+                    : activeNode.ctaLabel}
+                </span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
@@ -279,10 +293,20 @@ export const EcosystemPage: React.FC<EcosystemPageProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onNavigateTab(pillar.targetTab)}
+                    onClick={() =>
+                      onNavigateTab(
+                        viewerRole === 'ambassador' && pillar.targetTab === 'gift-service'
+                          ? 'b2a-impact'
+                          : pillar.targetTab
+                      )
+                    }
                     className="inline-flex w-full items-center justify-between rounded-[13px] bg-white px-4 py-2.5 text-xs font-medium text-[#14121a] transition hover:bg-[#0d0b14] hover:text-white"
                   >
-                    <span>{pillar.ctaLabel}</span>
+                    <span>
+                      {viewerRole === 'ambassador' && pillar.targetTab === 'gift-service'
+                        ? 'Xem Hiệu quả B2A'
+                        : pillar.ctaLabel}
+                    </span>
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                   </button>
                 </div>
@@ -403,7 +427,7 @@ export const EcosystemPage: React.FC<EcosystemPageProps> = ({
                   <div>
                     <div className="flex items-start gap-3.5">
                       <img
-                        src={amb.avatarUrl}
+                        src={resolveAmbassadorAvatar(amb)}
                         alt={amb.name}
                         className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-white"
                       />
@@ -455,13 +479,21 @@ export const EcosystemPage: React.FC<EcosystemPageProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        onSelectAmbassador(amb, false);
-                        onNavigateTab('gift-service');
+                        if (viewerRole === 'ambassador') {
+                          void handleCopyVoucher(buildReferralLink(amb.code));
+                        } else {
+                          onSelectAmbassador(amb, false);
+                          onNavigateTab('gift-service');
+                        }
                       }}
                       className="flex w-full items-center justify-center gap-1.5 rounded-[13px] bg-white px-3 py-2 text-xs font-medium text-[#14121a] ring-1 ring-[#e2e1e8] transition hover:ring-[#5e27f7]"
                     >
                       <Gift className="h-3.5 w-3.5 text-[#ff559d]" />
-                      <span>Đặt Set Quà qua {amb.code}</span>
+                      <span>
+                        {viewerRole === 'ambassador'
+                          ? `Sao chép Link ${amb.code}`
+                          : `Đặt Set Quà qua ${amb.code}`}
+                      </span>
                     </button>
                   </div>
                 </article>
@@ -536,19 +568,21 @@ export const EcosystemPage: React.FC<EcosystemPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('products')}
-              className="rounded-[13px] bg-white px-5 py-3 text-xs font-medium text-[#14121a] transition hover:-translate-y-0.5 sm:text-sm"
-            >
-              Khám phá Cửa hàng Sen
-            </button>
+            {viewerRole === 'customer' && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('products')}
+                className="rounded-[13px] bg-white px-5 py-3 text-xs font-medium text-[#14121a] transition hover:-translate-y-0.5 sm:text-sm"
+              >
+                Khám phá Cửa hàng Sen
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenAmbassadorPortal}
               className="rounded-[13px] border border-white/65 bg-white/10 px-5 py-3 text-xs font-normal text-white backdrop-blur-sm transition hover:bg-white hover:text-[#14121a] sm:text-sm"
             >
-              Mở Portal Đại sứ
+              {viewerRole === 'ambassador' ? 'Về Portal Đại sứ' : 'Đăng nhập Portal Đại sứ'}
             </button>
           </div>
         </div>

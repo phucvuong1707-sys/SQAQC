@@ -355,16 +355,18 @@ export const EmeraldProgressCard: React.FC<{
     <h3 className="text-xs font-semibold text-[#14121a]">{title}</h3>
     <div className="mt-3.5 space-y-3">
       {rows.map((row) => {
-        const width = Math.max(4, Math.min(100, row.percent));
+        const width = row.percent <= 0 ? 0 : Math.max(4, Math.min(100, row.percent));
         return (
           <div key={row.id}>
             <p className="mb-1 truncate text-[11px] font-medium text-[#6f6d78]">{row.label}</p>
             <div className="flex items-center gap-2.5">
               <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#F3F4F6]">
-                <div
-                  style={{ width: `${width}%` }}
-                  className="h-full rounded-full bg-[#10B981] transition-all duration-500"
-                />
+                {width > 0 && (
+                  <div
+                    style={{ width: `${width}%` }}
+                    className="h-full rounded-full bg-[#10B981] transition-all duration-500"
+                  />
+                )}
               </div>
               <span className="w-14 shrink-0 text-right text-[11.5px] font-bold text-[#14121a]">
                 {row.rightText}

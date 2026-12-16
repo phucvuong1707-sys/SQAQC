@@ -19,6 +19,7 @@ import {
   AmbassadorTab,
   AuthTokenResponse,
   AuthUser,
+  B2AAnalytics,
   CustomerTab,
   DashboardSummary,
   GiftSetRequest,
@@ -52,11 +53,13 @@ export function App() {
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [ambassadors, setAmbassadors] = useState<Ambassador[]>([]);
   const [selectedAmbassador, setSelectedAmbassador] = useState<Ambassador | null>(null);
+  const [b2aAnalytics, setB2aAnalytics] = useState<B2AAnalytics | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [giftRequests, setGiftRequests] = useState<GiftSetRequest[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [adminAmbassadors, setAdminAmbassadors] = useState<AdminAmbassador[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
+  const [adminVouchers, setAdminVouchers] = useState<Voucher[]>([]);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [backendError, setBackendError] = useState<string | null>(null);
@@ -186,6 +189,7 @@ export function App() {
             summaryData,
             adminAmbData,
             adminUsersData,
+            adminVouchersData,
           ] = await Promise.all([
             api.getAdminProducts(),
             api.getAdminOrders(),
@@ -193,6 +197,7 @@ export function App() {
             api.getAdminDashboard(),
             api.getAdminAmbassadors(),
             api.getAdminUsers(),
+            api.getAdminVouchers(),
           ]);
           setProducts(adminProductsData);
           setOrders(ordersData);
@@ -200,23 +205,39 @@ export function App() {
           setSummary(summaryData);
           setAdminAmbassadors(adminAmbData);
           setAdminUsers(adminUsersData);
+          setAdminVouchers(adminVouchersData);
+          setB2aAnalytics(null);
         } else {
-          const [productsData, vouchersData, ambassadorsData] = await Promise.all([
+          const [productsData, vouchersData, ambassadorsData, analyticsData] = await Promise.all([
             api.getProducts(),
             api.getVouchers(),
             api.getAmbassadors(),
+            api.getB2AAnalytics().catch(() => null),
           ]);
           setProducts(productsData);
           setVouchers(vouchersData);
           setAmbassadors(ambassadorsData);
-          setSelectedAmbassador((prev) =>
-            prev ? ambassadorsData.find((a) => a.code === prev.code) ?? null : null
-          );
+          setB2aAnalytics(analyticsData);
+          setSelectedAmbassador((prev) => {
+            if (prev) {
+              return ambassadorsData.find((a) => a.code === prev.code) ?? null;
+            }
+            try {
+              const savedRef = sessionStorage.getItem('lotus_ref_code_v2');
+              if (savedRef) {
+                return ambassadorsData.find((a) => a.code.toUpperCase() === savedRef.toUpperCase()) ?? null;
+              }
+            } catch {
+              // ignore storage errors
+            }
+            return null;
+          });
           setOrders([]);
           setGiftRequests([]);
           setSummary(null);
           setAdminAmbassadors([]);
           setAdminUsers([]);
+          setAdminVouchers([]);
         }
       } catch (err) {
         const msg =
@@ -236,6 +257,49 @@ export function App() {
       void loadAllData(currentUser);
     }
   }, [authInitializing, currentUser, loadAllData]);
+
+  // Auto-apply ?ref=AMB-... referral code when visiting storefront via shareable referral link
+  useEffect(() => {
+    if (!route.refCode || ambassadors.length === 0) return;
+    const matched = ambassadors.find(
+      (a) => a.code.toUpperCase() === route.refCode?.toUpperCase()
+    );
+    if (matched) {
+      setSelectedAmbassador((prev) => {
+        if (prev?.code !== matched.code) {
+          notify(
+            'info',
+            `Đã kích hoạt mã giới thiệu ${matched.code}`,
+            `Ưu đãi đối tác -${matched.partnerDiscountRate}% từ ${matched.name} đã sẵn sàng trong giỏ hàng.`
+          );
+        }
+        return matched;
+      });
+      try {
+        sessionStorage.setItem('lotus_ref_code_v2', matched.code);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [route.refCode, ambassadors, notify]);
+
+  const handleSelectAmbassador = useCallback((amb: Ambassador | null) => {
+    setSelectedAmbassador(amb);
+    try {
+      if (amb) {
+        sessionStorage.setItem('lotus_ref_code_v2', amb.code);
+      } else {
+        sessionStorage.removeItem('lotus_ref_code_v2');
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleUserUpdated = useCallback((nextUser: AuthUser) => {
+    setStoredUser(nextUser);
+    setCurrentUser(nextUser);
+  }, []);
 
   // Auto-reconnect smoothly once Spring Boot finishes starting on port 8080
   useEffect(() => {
@@ -265,6 +329,8 @@ export function App() {
     setSummary(null);
     setAdminAmbassadors([]);
     setAdminUsers([]);
+    setAdminVouchers([]);
+    setB2aAnalytics(null);
     setCartOpen(false);
     navigateTo('/login', { replace: true });
     notify('info', 'Đã đăng xuất', 'Phiên đăng nhập đã kết thúc an toàn.');
@@ -348,6 +414,9 @@ export function App() {
           onAuthenticated={handleAuthenticated}
           onBackToStore={() => navigateTo('/store')}
           notify={notify}
+          themeMode={themeMode}
+          resolvedTheme={resolvedTheme}
+          onThemeChange={handleThemeChange}
         />
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -362,11 +431,13 @@ export function App() {
           activeTab={route.adminTab}
           onTabChange={handleAdminTabChange}
           currentUser={currentUser}
+          onUserUpdated={handleUserUpdated}
           onLogout={handleLogout}
           backendError={backendError}
           summary={summary}
           products={products}
           orders={orders}
+          vouchers={adminVouchers}
           ambassadors={adminAmbassadors}
           users={adminUsers}
           giftRequests={giftRequests}
@@ -442,11 +513,19 @@ export function App() {
               <CustomerView
                 activeTab={route.customerTab}
                 onTabChange={handleCustomerTabChange}
+                inspectedProductId={route.productId}
+                onNavigateProduct={(productId) => {
+                  const basePath = buildCustomerPath(
+                    route.customerTab === 'products' ? 'products' : 'store'
+                  );
+                  navigateTo(productId ? `${basePath}?product=${productId}` : basePath);
+                }}
                 products={products}
                 vouchers={vouchers}
                 ambassadors={ambassadors}
+                b2aAnalytics={b2aAnalytics}
                 selectedAmbassador={selectedAmbassador}
-                onSelectAmbassador={setSelectedAmbassador}
+                onSelectAmbassador={handleSelectAmbassador}
                 loadingProducts={loading}
                 search={search}
                 onSearchChange={setSearch}
@@ -459,8 +538,13 @@ export function App() {
                 onOpenCart={() => setCartOpen(true)}
                 lookupInitialPhone={lookupInitialPhone}
                 currentUser={currentUser}
+                onUserUpdated={handleUserUpdated}
                 onRequestLogin={() => navigateTo('/login')}
-                onOpenAmbassadorPortal={() => navigateTo('/ambassador')}
+                onOpenAmbassadorPortal={() =>
+                  currentUser?.role === 'AMBASSADOR'
+                    ? navigateTo('/ambassador')
+                    : navigateTo('/login')
+                }
                 onOrderCancelled={() => loadAllData()}
                 onGiftRequestCreated={() => loadAllData()}
                 notify={notify}
@@ -500,16 +584,28 @@ export function App() {
                     ambassadors={ambassadors}
                     products={products}
                     vouchers={vouchers}
+                    b2aAnalytics={b2aAnalytics}
                     currentUser={currentUser}
                     onProfileUpdated={async (updated) => {
                       await loadAllData();
-                      setCurrentUser((prev) =>
-                        prev &&
-                        prev.ambassadorCode &&
-                        prev.ambassadorCode.toLowerCase() === updated.code.toLowerCase()
-                          ? { ...prev, fullName: updated.name, phone: updated.phone }
-                          : prev
-                      );
+                      setCurrentUser((prev) => {
+                        if (
+                          prev &&
+                          prev.ambassadorCode &&
+                          prev.ambassadorCode.toLowerCase() === updated.code.toLowerCase()
+                        ) {
+                          const next = {
+                            ...prev,
+                            fullName: updated.name,
+                            phone: updated.phone,
+                            email: updated.email,
+                            avatarUrl: updated.avatarUrl,
+                          };
+                          setStoredUser(next);
+                          return next;
+                        }
+                        return prev;
+                      });
                     }}
                     notify={notify}
                   />
@@ -572,6 +668,27 @@ export function App() {
                   className="transition hover:text-[#7C3AED]"
                 >
                   Cửa hàng Sen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCustomerTabChange('ambassadors')}
+                  className="transition hover:text-[#7C3AED]"
+                >
+                  Góc Đại sứ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCustomerTabChange('ecosystem')}
+                  className="transition hover:text-[#7C3AED]"
+                >
+                  Hệ sinh thái
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCustomerTabChange('b2a-impact')}
+                  className="transition hover:text-[#7C3AED]"
+                >
+                  Hiệu quả B2A
                 </button>
                 <button
                   type="button"
@@ -669,6 +786,13 @@ export function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleAdminTabChange('vouchers')}
+                  className="transition hover:text-[#7C3AED]"
+                >
+                  Voucher
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleAdminTabChange('ambassadors')}
                   className="transition hover:text-[#7C3AED]"
                 >
@@ -715,8 +839,10 @@ export function App() {
           products={products}
           vouchers={vouchers}
           ambassadors={ambassadors}
+          currentUser={currentUser}
+          onUserUpdated={handleUserUpdated}
           selectedAmbassador={selectedAmbassador}
-          onSelectAmbassador={setSelectedAmbassador}
+          onSelectAmbassador={handleSelectAmbassador}
           subtotal={cart.subtotal}
           onUpdateQty={cart.updateQuantity}
           onRemoveItem={(productId) => {

@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
+  KeyRound,
   Lock,
+  Plus,
   Search,
   ShieldCheck,
   Store,
@@ -54,6 +56,102 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [nextAmbCode, setNextAmbCode] = useState('');
   const [roleError, setRoleError] = useState<string | null>(null);
   const [savingRole, setSavingRole] = useState(false);
+
+  // Create User Modal states
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [newFullName, setNewFullName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('CUSTOMER');
+  const [newAmbCode, setNewAmbCode] = useState('');
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  // Reset Password Modal states
+  const [resetTarget, setResetTarget] = useState<AdminUser | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [resettingPassword, setResettingPassword] = useState(false);
+
+  const assignedAmbCodes = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of users) {
+      if (u.ambassadorCode) {
+        map.set(u.ambassadorCode.toUpperCase(), u.username);
+      }
+    }
+    return map;
+  }, [users]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUser = newUsername.trim().toLowerCase();
+    const cleanPhone = newPhone.trim().replace(/\s+/g, '');
+    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(cleanUser)) {
+      notify('warning', 'Username không hợp lệ', 'Username gồm 3–40 ký tự chữ, số, ., _, - (không chứa @ hoặc dấu cách).');
+      return;
+    }
+    if (!newFullName.trim()) {
+      notify('warning', 'Thiếu họ tên');
+      return;
+    }
+    if (!/^[0-9]{9,12}$/.test(cleanPhone)) {
+      notify('warning', 'Số điện thoại phải gồm 9–12 chữ số');
+      return;
+    }
+    if (newPassword.length < 6) {
+      notify('warning', 'Mật khẩu phải từ 6 ký tự trở lên');
+      return;
+    }
+    if (newRole === 'AMBASSADOR' && !newAmbCode.trim()) {
+      notify('warning', 'Chọn Mã Đại sứ liên kết cho tài khoản Đại sứ');
+      return;
+    }
+    setCreatingUser(true);
+    try {
+      const created = await api.createAdminUser({
+        username: cleanUser,
+        fullName: newFullName.trim(),
+        phone: cleanPhone,
+        email: newEmail.trim() || undefined,
+        password: newPassword,
+        role: newRole,
+        ambassadorCode: newRole === 'AMBASSADOR' ? newAmbCode : null,
+      });
+      await onChanged();
+      setCreateOpen(false);
+      setNewUsername('');
+      setNewFullName('');
+      setNewPhone('');
+      setNewEmail('');
+      setNewPassword('');
+      notify('success', `Đã tạo tài khoản @${created.username}`, created.role);
+    } catch (err) {
+      notify('error', 'Tạo tài khoản thất bại', err instanceof Error ? err.message : '');
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (resetPasswordValue.length < 6) {
+      notify('warning', 'Mật khẩu mới tối thiểu 6 ký tự');
+      return;
+    }
+    setResettingPassword(true);
+    try {
+      await api.resetAdminUserPassword(resetTarget.id, resetPasswordValue);
+      notify('success', `Đã đặt lại mật khẩu cho @${resetTarget.username}`);
+      setResetTarget(null);
+      setResetPasswordValue('');
+    } catch (err) {
+      notify('error', 'Đặt lại mật khẩu thất bại', err instanceof Error ? err.message : '');
+    } finally {
+      setResettingPassword(false);
+    }
+  };
 
   const countsByRole = useMemo(() => {
     const map: Record<string, number> = { ALL: users.length, CUSTOMER: 0, AMBASSADOR: 0, ADMIN: 0 };
@@ -179,15 +277,29 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             </p>
           </div>
 
-          <div className="relative w-full lg:w-72">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm họ tên, @username, SĐT..."
-              className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] py-2.5 pl-10 pr-3.5 text-sm text-[#14121a] placeholder-[#9e9ca8] outline-none transition focus:border-[#5e27f7] focus:bg-white"
-            />
+          <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+            <div className="relative flex-1 lg:w-72">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm họ tên, @username, SĐT..."
+                className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] py-2.5 pl-10 pr-3.5 text-sm text-[#14121a] placeholder-[#9e9ca8] outline-none transition focus:border-[#5e27f7] focus:bg-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setNewRole('CUSTOMER');
+                setNewAmbCode(ambassadors[0]?.code ?? '');
+                setCreateOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#111827] px-3.5 py-2.5 text-xs font-medium text-white transition hover:bg-[#231f31]"
+            >
+              <Plus className="h-4 w-4 text-[#ffce2b]" />
+              <span>Tạo tài khoản</span>
+            </button>
           </div>
         </div>
 
@@ -311,6 +423,18 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
+                            onClick={() => {
+                              setResetTarget(user);
+                              setResetPasswordValue('');
+                            }}
+                            title="Đặt lại mật khẩu đăng nhập"
+                            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#14121a] transition hover:border-[#5e27f7] hover:text-[#5e27f7]"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            <span>Đổi MK</span>
+                          </button>
+                          <button
+                            type="button"
                             disabled={isSelf}
                             title={isSelf ? 'Không thể tự thay đổi quyền của chính mình' : 'Phân quyền vai trò'}
                             onClick={() => openRoleModal(user)}
@@ -417,11 +541,16 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
                   >
                     <option value="">-- Chọn mã Đại sứ --</option>
-                    {ambassadors.map((a) => (
-                      <option key={a.code} value={a.code}>
-                        {a.code} — {a.name}
-                      </option>
-                    ))}
+                    {ambassadors.map((a) => {
+                      const holder = assignedAmbCodes.get(a.code.toUpperCase());
+                      const takenByOther = Boolean(holder && holder !== roleTarget?.username);
+                      return (
+                        <option key={a.code} value={a.code}>
+                          {a.code} — {a.name}
+                          {takenByOther ? ` (Đang gắn @${holder})` : ' (Trống)'}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}
@@ -473,6 +602,215 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         onConfirm={() => void handleConfirmToggleLock()}
         onCancel={() => setLockTarget(null)}
       />
+
+      {/* Create User Modal */}
+      {createOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d0b14]/55 p-4 backdrop-blur-sm"
+          onClick={() => setCreateOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tạo tài khoản mới"
+            className="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+              <h3 className="font-display text-lg font-semibold text-[#14121a]">
+                Tạo Tài Khoản Người Dùng Mới
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f5f5f7] text-[#14121a]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateUser} className="mt-4 space-y-3.5" noValidate>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Username *
+                  </label>
+                  <input
+                    type="text"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    placeholder="vd: ngoclan"
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Họ và tên *
+                  </label>
+                  <input
+                    type="text"
+                    value={newFullName}
+                    onChange={(e) => setNewFullName(e.target.value)}
+                    placeholder="Nguyễn Ngọc Lan"
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">SĐT *</label>
+                  <input
+                    type="tel"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="0901234567"
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">Email</label>
+                  <input
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="user@lotusshop.vn"
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Mật khẩu (≥ 6 ký tự) *
+                  </label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Vai trò *
+                  </label>
+                  <select
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value as UserRole)}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  >
+                    <option value="CUSTOMER">Khách hàng (CUSTOMER)</option>
+                    <option value="AMBASSADOR">Đại sứ (AMBASSADOR)</option>
+                    <option value="ADMIN">Quản trị (ADMIN)</option>
+                  </select>
+                </div>
+              </div>
+              {newRole === 'AMBASSADOR' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#14121a]">
+                    Liên kết Mã Đại sứ *
+                  </label>
+                  <select
+                    value={newAmbCode}
+                    onChange={(e) => setNewAmbCode(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                  >
+                    <option value="">-- Chọn mã Đại sứ --</option>
+                    {ambassadors.map((a) => {
+                      const holder = assignedAmbCodes.get(a.code.toUpperCase());
+                      return (
+                        <option key={a.code} value={a.code}>
+                          {a.code} — {a.name}
+                          {holder ? ` (Đã gắn @${holder})` : ' (Còn trống)'}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-[#14121a]"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="rounded-xl bg-[#111827] px-5 py-2 text-xs font-semibold text-white hover:bg-[#5e27f7] disabled:opacity-60"
+                >
+                  {creatingUser ? 'Đang tạo...' : 'Tạo tài khoản'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resetTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d0b14]/55 p-4 backdrop-blur-sm"
+          onClick={() => setResetTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Đặt lại mật khẩu @${resetTarget.username}`}
+            className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+              <div>
+                <h3 className="font-display text-base font-semibold text-[#14121a]">
+                  Đặt lại mật khẩu
+                </h3>
+                <p className="text-xs text-[#6f6d78]">
+                  {resetTarget.fullName} (@{resetTarget.username})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f5f5f7] text-[#14121a]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleResetPassword} className="mt-4 space-y-4" noValidate>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#14121a]">
+                  Mật khẩu mới (tối thiểu 6 ký tự) *
+                </label>
+                <input
+                  type="password"
+                  value={resetPasswordValue}
+                  onChange={(e) => setResetPasswordValue(e.target.value)}
+                  placeholder="Nhập mật khẩu mới..."
+                  className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-[#14121a] outline-none focus:border-[#5e27f7]"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-[#14121a]"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={resettingPassword}
+                  className="rounded-xl bg-[#5e27f7] px-5 py-2 text-xs font-semibold text-white hover:bg-[#4b1cd9] disabled:opacity-60"
+                >
+                  {resettingPassword ? 'Đang lưu...' : 'Xác nhận đặt lại'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

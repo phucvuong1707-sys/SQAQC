@@ -10,6 +10,9 @@ public record AdminUserResponse(
         String fullName,
         String role,
         String phone,
+        String email,
+        String defaultAddress,
+        String avatarUrl,
         String ambassadorCode,
         boolean active,
         LocalDateTime createdAt
@@ -21,6 +24,9 @@ public record AdminUserResponse(
                 user.getFullName(),
                 user.getRole().name(),
                 user.getPhone(),
+                user.getEmail(),
+                user.getDefaultAddress(),
+                user.getAvatarUrl(),
                 user.getAmbassadorCode(),
                 user.isActive(),
                 user.getCreatedAt()

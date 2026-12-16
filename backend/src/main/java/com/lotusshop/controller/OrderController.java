@@ -47,9 +47,10 @@ public class OrderController {
 
     @GetMapping("/lookup")
     public ResponseEntity<List<OrderResponse>> lookupByPhone(
-            @RequestParam(required = false, defaultValue = "") String phone
+            @RequestParam(required = false, defaultValue = "") String phone,
+            @RequestParam(required = false, defaultValue = "") String orderCode
     ) {
-        return ResponseEntity.ok(orderService.lookupByPhone(phone));
+        return ResponseEntity.ok(orderService.lookupByPhone(phone, orderCode));
     }
 
     @PostMapping
@@ -62,7 +63,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/customer-cancel")
-    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<OrderResponse> cancelOrderByCustomer(
             @PathVariable Long id,
             Authentication authentication

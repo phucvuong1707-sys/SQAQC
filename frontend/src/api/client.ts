@@ -1,11 +1,16 @@
 import {
   AdminAmbassador,
+  AdminCreateAmbassadorPayload,
+  AdminCreateUserPayload,
+  AdminUpdateAmbassadorPayload,
   AdminUser,
+  AdminVoucherPayload,
   Ambassador,
   AmbassadorDashboard,
   AuthTokenResponse,
   AuthUser,
   B2AAnalytics,
+  ChangePasswordPayload,
   CreateGiftSetRequestPayload,
   CreateOrderPayload,
   DashboardSummary,
@@ -17,8 +22,11 @@ import {
   Product,
   ProductPayload,
   RegisterPayload,
+  SeedResetResponse,
   SortOption,
   UpdateAmbassadorProfilePayload,
+  UpdateGiftRequestStatusPayload,
+  UpdateUserProfilePayload,
   UserRole,
   Voucher,
   VoucherValidateResponse,
@@ -147,6 +155,20 @@ export const api = {
     return request<AuthUser>('/auth/me');
   },
 
+  updateProfile(payload: UpdateUserProfilePayload): Promise<AuthUser> {
+    return request<AuthUser>('/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  changePassword(payload: ChangePasswordPayload): Promise<{ updated: boolean; message: string }> {
+    return request<{ updated: boolean; message: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getProducts(params?: { search?: string; category?: string; sort?: SortOption }): Promise<Product[]> {
     const sp = new URLSearchParams();
     if (params?.search) sp.set('search', params.search);
@@ -154,26 +176,6 @@ export const api = {
     if (params?.sort && params.sort !== 'default') sp.set('sort', params.sort);
     const qs = sp.toString();
     return request<Product[]>(`/products${qs ? `?${qs}` : ''}`);
-  },
-
-  createProduct(payload: ProductPayload): Promise<Product> {
-    return request<Product>('/products', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  updateProduct(id: number, payload: ProductPayload): Promise<Product> {
-    return request<Product>(`/products/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  deleteProduct(id: number): Promise<{ deleted: boolean; id: number }> {
-    return request<{ deleted: boolean; id: number }>(`/products/${id}`, {
-      method: 'DELETE',
-    });
   },
 
   getVouchers(): Promise<Voucher[]> {
@@ -209,8 +211,14 @@ export const api = {
     });
   },
 
-  getGiftRequests(): Promise<GiftSetRequest[]> {
-    return request<GiftSetRequest[]>('/gift-requests');
+  getMyGiftRequests(): Promise<GiftSetRequest[]> {
+    return request<GiftSetRequest[]>('/gift-requests/my');
+  },
+
+  lookupGiftRequests(phone: string, requestCode?: string): Promise<GiftSetRequest[]> {
+    const sp = new URLSearchParams({ phone });
+    if (requestCode?.trim()) sp.set('requestCode', requestCode.trim());
+    return request<GiftSetRequest[]>(`/gift-requests/lookup?${sp.toString()}`);
   },
 
   createGiftRequest(payload: CreateGiftSetRequestPayload): Promise<GiftSetRequest> {
@@ -220,24 +228,20 @@ export const api = {
     });
   },
 
-  updateGiftRequestStatus(id: number, status: GiftRequestStatus): Promise<GiftSetRequest> {
-    return request<GiftSetRequest>(`/gift-requests/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
+  customerCancelGiftRequest(id: number): Promise<GiftSetRequest> {
+    return request<GiftSetRequest>(`/gift-requests/${id}/customer-cancel`, {
+      method: 'POST',
     });
-  },
-
-  getOrders(status?: OrderStatus | 'ALL'): Promise<Order[]> {
-    const qs = status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : '';
-    return request<Order[]>(`/orders${qs}`);
   },
 
   getMyOrders(): Promise<Order[]> {
     return request<Order[]>('/orders/my');
   },
 
-  lookupOrders(phone: string): Promise<Order[]> {
-    return request<Order[]>(`/orders/lookup?phone=${encodeURIComponent(phone)}`);
+  lookupOrders(phone: string, orderCode?: string): Promise<Order[]> {
+    const sp = new URLSearchParams({ phone });
+    if (orderCode?.trim()) sp.set('orderCode', orderCode.trim());
+    return request<Order[]>(`/orders/lookup?${sp.toString()}`);
   },
 
   createOrder(payload: CreateOrderPayload): Promise<Order> {
@@ -253,10 +257,9 @@ export const api = {
     });
   },
 
-  adminUpdateOrderStatus(id: number, status: OrderStatus): Promise<Order> {
-    return request<Order>(`/orders/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
+  resetSeedData(): Promise<SeedResetResponse> {
+    return request<SeedResetResponse>('/seed/reset', {
+      method: 'POST',
     });
   },
 
@@ -329,10 +332,49 @@ export const api = {
     return request<GiftSetRequest[]>(`/admin/gift-requests${qs ? `?${qs}` : ''}`);
   },
 
-  updateAdminGiftRequestStatus(id: number, status: GiftRequestStatus): Promise<GiftSetRequest> {
+  updateAdminGiftRequestStatus(
+    id: number,
+    payload: UpdateGiftRequestStatusPayload | GiftRequestStatus
+  ): Promise<GiftSetRequest> {
+    const body = typeof payload === 'string' ? { status: payload } : payload;
     return request<GiftSetRequest>(`/admin/gift-requests/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(body),
+    });
+  },
+
+  getAdminVouchers(params?: { active?: boolean; search?: string }): Promise<Voucher[]> {
+    const sp = new URLSearchParams();
+    if (typeof params?.active === 'boolean') sp.set('active', String(params.active));
+    if (params?.search?.trim()) sp.set('search', params.search.trim());
+    const qs = sp.toString();
+    return request<Voucher[]>(`/admin/vouchers${qs ? `?${qs}` : ''}`);
+  },
+
+  createAdminVoucher(payload: AdminVoucherPayload): Promise<Voucher> {
+    return request<Voucher>('/admin/vouchers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminVoucher(id: number, payload: AdminVoucherPayload): Promise<Voucher> {
+    return request<Voucher>(`/admin/vouchers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminVoucherStatus(id: number, active: boolean): Promise<Voucher> {
+    return request<Voucher>(`/admin/vouchers/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ active }),
+    });
+  },
+
+  deleteAdminVoucher(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/admin/vouchers/${id}`, {
+      method: 'DELETE',
     });
   },
 
@@ -342,6 +384,20 @@ export const api = {
     if (params?.search?.trim()) sp.set('search', params.search.trim());
     const qs = sp.toString();
     return request<AdminAmbassador[]>(`/admin/ambassadors${qs ? `?${qs}` : ''}`);
+  },
+
+  createAdminAmbassador(payload: AdminCreateAmbassadorPayload): Promise<AdminAmbassador> {
+    return request<AdminAmbassador>('/admin/ambassadors', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminAmbassador(id: number, payload: AdminUpdateAmbassadorPayload): Promise<AdminAmbassador> {
+    return request<AdminAmbassador>(`/admin/ambassadors/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 
   updateAdminAmbassadorStatus(id: number, active: boolean): Promise<AdminAmbassador> {
@@ -368,6 +424,20 @@ export const api = {
     if (params?.search?.trim()) sp.set('search', params.search.trim());
     const qs = sp.toString();
     return request<AdminUser[]>(`/admin/users${qs ? `?${qs}` : ''}`);
+  },
+
+  createAdminUser(payload: AdminCreateUserPayload): Promise<AdminUser> {
+    return request<AdminUser>('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  resetAdminUserPassword(id: number, newPassword: string): Promise<AdminUser> {
+    return request<AdminUser>(`/admin/users/${id}/reset-password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ newPassword }),
+    });
   },
 
   updateAdminUserStatus(id: number, active: boolean): Promise<AdminUser> {

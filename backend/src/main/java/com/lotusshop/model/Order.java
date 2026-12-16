@@ -27,7 +27,8 @@ import java.util.List;
                 @Index(name = "idx_orders_phone", columnList = "customer_phone"),
                 @Index(name = "idx_orders_status", columnList = "status"),
                 @Index(name = "idx_orders_created_at", columnList = "created_at"),
-                @Index(name = "idx_orders_ambassador", columnList = "ambassador_code")
+                @Index(name = "idx_orders_ambassador", columnList = "ambassador_code"),
+                @Index(name = "idx_orders_owner", columnList = "owner_username")
         }
 )
 public class Order {

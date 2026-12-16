@@ -2,6 +2,7 @@ package com.lotusshop.dto;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record AdminAmbassadorResponse(
         Long id,
@@ -14,6 +15,7 @@ public record AdminAmbassadorResponse(
         String avatarUrl,
         BigDecimal commissionRate,
         BigDecimal partnerDiscountRate,
+        List<Long> curatedProductIds,
         boolean active,
         LocalDateTime createdAt,
         int totalReferredOrders,
@@ -24,6 +26,7 @@ public record AdminAmbassadorResponse(
         BigDecimal earnedCommission,
         BigDecimal pendingCommission,
         BigDecimal giftServiceCommission,
+        BigDecimal pendingGiftCommission,
         BigDecimal totalPayoutEligible,
         int giftRequestsCount,
         String tier

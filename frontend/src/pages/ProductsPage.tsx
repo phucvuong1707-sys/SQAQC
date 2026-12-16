@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { ProductCard } from '../components/customer/ProductCard';
-import { ProductDetailModal } from '../components/products/ProductDetailModal';
+import { resolveAmbassadorAvatar } from '../data/b2aPagesContent';
 import {
   Ambassador,
   CartItem,
@@ -33,7 +33,6 @@ import {
 import { FALLBACK_PRODUCT_IMAGE, formatVND } from '../utils/format';
 
 const CATEGORIES = ['Tất cả', ...LOTUS_CATEGORIES] as const;
-type LocalSortOption = SortOption | 'stock_desc';
 
 interface ProductsPageProps {
   products: Product[];
@@ -48,6 +47,7 @@ interface ProductsPageProps {
   cartItems: CartItem[];
   onAddToCart: (product: Product, quantity?: number) => void;
   onInspectProduct?: (product: Product) => void;
+  onOpenCart?: () => void;
   selectedAmbassador: Ambassador | null;
   onlyAmbassadorCurated: boolean;
   onToggleAmbassadorCurated: (only: boolean) => void;
@@ -68,7 +68,6 @@ const SHELF_GRADIENTS = [
 
 export const ProductsPage: React.FC<ProductsPageProps> = ({
   products,
-  vouchers,
   loading,
   search,
   onSearchChange,
@@ -89,11 +88,11 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [priceRange, setPriceRange] = useState<'all' | 'under_500k' | '500k_1m' | 'over_1m'>('all');
-  const [stockSortActive, setStockSortActive] = useState(false);
   const [spotlightId, setSpotlightId] = useState<number | null>(null);
-  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
 
-  const effectiveSort: LocalSortOption = stockSortActive ? 'stock_desc' : sort;
+  const effectiveSort = sort;
 
   const cartQuantityMap = useMemo(
     () => new Map(cartItems.map((item) => [item.productId, item.quantity])),
@@ -177,12 +176,15 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     priceRange,
   ]);
 
-  const relatedProducts = useMemo(() => {
-    if (!detailProduct) return [];
-    return products
-      .filter((p) => p.id !== detailProduct.id && p.category === detailProduct.category)
-      .slice(0, 3);
-  }, [products, detailProduct]);
+  useEffect(() => {
+    setPage(1);
+  }, [search, category, sort, onlyInStock, priceRange, onlyAmbassadorCurated]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const paginatedProducts = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredProducts.slice(start, start + pageSize);
+  }, [filteredProducts, page]);
 
   const categorySummaries = useMemo(() => {
     const names = Array.from(
@@ -209,11 +211,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   }, [products]);
 
   const inspectProduct = (product: Product) => {
-    if (onInspectProduct) {
-      onInspectProduct(product);
-    } else {
-      setDetailProduct(product);
-    }
+    onInspectProduct?.(product);
   };
 
   const scrollToGallery = () => {
@@ -223,13 +221,8 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     }
   };
 
-  const handleSortSelect = (value: LocalSortOption) => {
-    if (value === 'stock_desc') {
-      setStockSortActive(true);
-    } else {
-      setStockSortActive(false);
-      onSortChange(value);
-    }
+  const handleSortSelect = (value: SortOption) => {
+    onSortChange(value);
   };
 
   const handleResetFilters = () => {
@@ -237,9 +230,9 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     onCategoryChange('Tất cả');
     setOnlyInStock(false);
     setPriceRange('all');
-    setStockSortActive(false);
     onSortChange('default');
     onToggleAmbassadorCurated(false);
+    setPage(1);
     notify?.('info', 'Đã đặt lại bộ lọc', 'Hiển thị toàn bộ sản phẩm hiện có.');
   };
 
@@ -323,9 +316,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               <div className="h-[340px] animate-pulse rounded-[24px] bg-white p-5" />
             ) : activeSpotlight ? (
               <div className="rounded-[24px] bg-white p-4 shadow-[0_12px_36px_rgba(20,18,26,0.06)] ring-1 ring-[#ecebf0]">
-                <div
+                <button
+                  type="button"
                   onClick={() => inspectProduct(activeSpotlight)}
-                  className="relative aspect-[16/10] cursor-pointer overflow-hidden rounded-[18px] bg-[#f7f7f9]"
+                  className="relative aspect-[16/10] w-full cursor-pointer overflow-hidden rounded-[18px] bg-[#f7f7f9] text-left"
                 >
                   <img
                     src={activeSpotlight.imageUrl || FALLBACK_PRODUCT_IMAGE}
@@ -346,18 +340,21 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   <div className="absolute bottom-3 right-3 rounded-full bg-[#0d0b14]/90 px-3.5 py-1.5 font-display text-sm font-medium text-white backdrop-blur-sm">
                     {formatVND(activeSpotlight.price)}
                   </div>
-                </div>
+                </button>
 
                 <div className="mt-3.5 px-1">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5e27f7]">
                     Tiêu điểm hôm nay
                   </p>
-                  <h2
+                  <button
+                    type="button"
                     onClick={() => inspectProduct(activeSpotlight)}
-                    className="mt-0.5 line-clamp-1 cursor-pointer font-display text-lg font-medium text-[#14121a] transition hover:text-[#5e27f7]"
+                    className="mt-0.5 text-left"
                   >
-                    {activeSpotlight.name}
-                  </h2>
+                    <h2 className="line-clamp-1 font-display text-lg font-medium text-[#14121a] transition hover:text-[#5e27f7]">
+                      {activeSpotlight.name}
+                    </h2>
+                  </button>
                   {activeSpotlight.description && (
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#6f6d78]">
                       {activeSpotlight.description}
@@ -456,7 +453,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-[#ffeef5] p-4 ring-1 ring-[#fbc7de]">
           <div className="flex items-center gap-3.5">
             <img
-              src={selectedAmbassador.avatarUrl}
+              src={resolveAmbassadorAvatar(selectedAmbassador)}
               alt={selectedAmbassador.name}
               className="h-12 w-12 rounded-2xl object-cover ring-2 ring-[#ff6bab]"
             />
@@ -538,7 +535,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f6d78]" />
                 <select
                   value={effectiveSort}
-                  onChange={(e) => handleSortSelect(e.target.value as LocalSortOption)}
+                  onChange={(e) => handleSortSelect(e.target.value as SortOption)}
                   aria-label="Sắp xếp sản phẩm"
                   className="appearance-none rounded-[13px] border border-[#e2e1e8] bg-white py-2 pl-9 pr-8 text-sm text-[#14121a] outline-none transition focus:border-[#5e27f7]"
                 >
@@ -678,7 +675,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           </div>
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredProducts.map((product) => (
+            {paginatedProducts.map((product) => (
               <ProductCard
                 key={product.id}
                 product={product}
@@ -693,7 +690,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            {filteredProducts.map((product) => {
+            {paginatedProducts.map((product) => {
               const cartQty = cartQuantityMap.get(product.id) ?? 0;
               const isOutOfStock = product.stock <= 0;
               const reachedMaxStock = !isOutOfStock && cartQty >= product.stock;
@@ -811,6 +808,33 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             })}
           </div>
         )}
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between rounded-[20px] bg-[#f7f7f9] px-4 py-3 text-xs">
+            <span className="text-[#6f6d78]">
+              Trang <strong className="text-[#14121a]">{page}</strong> / {totalPages} (
+              {filteredProducts.length} sản phẩm)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-[#e2e1e8] bg-white px-3 py-1.5 font-medium text-[#14121a] transition hover:border-[#5e27f7] disabled:opacity-40"
+              >
+                Trước
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="rounded-lg border border-[#e2e1e8] bg-white px-3 py-1.5 font-medium text-[#14121a] transition hover:border-[#5e27f7] disabled:opacity-40"
+              >
+                Tiếp
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 5. Live API Category Shelf Cards (Zero Hardcode) */}
@@ -893,17 +917,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           ))}
         </div>
       </section>
-
-      <ProductDetailModal
-        product={detailProduct}
-        relatedProducts={relatedProducts}
-        vouchers={vouchers}
-        selectedAmbassador={selectedAmbassador}
-        cartQuantity={detailProduct ? cartQuantityMap.get(detailProduct.id) ?? 0 : 0}
-        onClose={() => setDetailProduct(null)}
-        onSelectProduct={(next) => setDetailProduct(next)}
-        onAddToCart={onAddToCart}
-      />
     </div>
   );
 };

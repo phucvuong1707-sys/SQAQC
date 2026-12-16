@@ -10,6 +10,50 @@ export function formatVND(value: number | string | null | undefined): string {
   return `${sign}${absRounded.toLocaleString('vi-VN')} ₫`;
 }
 
+export const DEFAULT_PARTNER_DISCOUNT_CAP = 50000;
+export const DEFAULT_GIFT_COMMISSION_RATE = 8;
+
+export function computeAmbassadorDiscount(
+  subtotal: number,
+  partnerDiscountRate: number,
+  cap = DEFAULT_PARTNER_DISCOUNT_CAP
+): number {
+  if (!Number.isFinite(subtotal) || subtotal <= 0 || partnerDiscountRate <= 0) {
+    return 0;
+  }
+  const raw = Math.round((subtotal * partnerDiscountRate) / 100);
+  const effectiveCap = cap > 0 ? cap : DEFAULT_PARTNER_DISCOUNT_CAP;
+  return Math.min(subtotal, Math.min(raw, effectiveCap));
+}
+
+export function computeEffectiveProductPrice(
+  price: number,
+  partnerDiscountRate: number,
+  cap = DEFAULT_PARTNER_DISCOUNT_CAP
+): number {
+  const discount = computeAmbassadorDiscount(price, partnerDiscountRate, cap);
+  return Math.max(0, price - discount);
+}
+
+export function computeEstimatedCommission(
+  netAmount: number,
+  commissionRate: number
+): number {
+  if (!Number.isFinite(netAmount) || netAmount <= 0 || commissionRate <= 0) {
+    return 0;
+  }
+  return Math.round((netAmount * commissionRate) / 100);
+}
+
+export function buildReferralLink(code: string, target: 'ambassadors' | 'products' = 'ambassadors'): string {
+  const path = target === 'products' ? '/store/products' : '/store/ambassadors';
+  const query = `?ref=${encodeURIComponent(code)}`;
+  if (typeof window === 'undefined') {
+    return `${path}${query}`;
+  }
+  return `${window.location.origin}${path}${query}`;
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const date = new Date(iso);

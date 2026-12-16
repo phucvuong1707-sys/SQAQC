@@ -9,6 +9,9 @@ public record AuthUserResponse(
         String fullName,
         UserRole role,
         String phone,
+        String email,
+        String defaultAddress,
+        String avatarUrl,
         String ambassadorCode
 ) {
     public static AuthUserResponse from(AppUser user) {
@@ -18,6 +21,9 @@ public record AuthUserResponse(
                 user.getFullName(),
                 user.getRole(),
                 user.getPhone(),
+                user.getEmail(),
+                user.getDefaultAddress(),
+                user.getAvatarUrl(),
                 user.getAmbassadorCode()
         );
     }

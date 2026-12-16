@@ -14,6 +14,7 @@ export type AdminTab =
     | 'dashboard'
     | 'products'
     | 'orders'
+    | 'vouchers'
     | 'ambassadors'
     | 'users'
     | 'gift-requests'
@@ -30,7 +31,7 @@ export const LOTUS_CATEGORIES: ProductCategory[] = [
     'Thiết kế & Quà tặng Sen',
 ];
 
-export type SortOption = 'default' | 'price_asc' | 'price_desc';
+export type SortOption = 'default' | 'price_asc' | 'price_desc' | 'stock_desc';
 
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
 
@@ -88,6 +89,7 @@ export interface Ambassador {
     avatarUrl: string;
     commissionRate: number;
     partnerDiscountRate: number;
+    partnerDiscountCap?: number;
     curatedProductIds: number[];
     active: boolean;
 }
@@ -116,9 +118,12 @@ export interface B2AAnalytics {
     totalGiftRequests: number;
     totalGiftBudget: number;
     totalGiftCommission: number;
+    totalPendingGiftCommission?: number;
     minCommissionRate: number;
     maxCommissionRate: number;
     partnerDiscountRate: number;
+    partnerDiscountCap?: number;
+    serviceCommissionRate?: number;
     statusBreakdown: {
         completedOrders: number;
         shippingOrders: number;
@@ -190,6 +195,7 @@ export interface GiftSetRequest {
     status: GiftRequestStatus;
     statusLabel: string;
     notes: string;
+    ownerUsername?: string | null;
     createdAt: string;
 }
 
@@ -216,6 +222,7 @@ export interface AmbassadorDashboard {
     earnedCommission: number;
     pendingCommission: number;
     giftServiceCommission: number;
+    pendingGiftCommission?: number;
     totalPayoutEligible: number;
     tier: string;
     referredOrders: Order[];
@@ -258,6 +265,7 @@ export interface Order {
     ambassadorCode: string | null;
     ambassadorName: string | null;
     commissionAmount: number;
+    ownerUsername?: string | null;
     createdAt: string;
     updatedAt: string;
     items: OrderItem[];
@@ -297,6 +305,9 @@ export interface DashboardSummary {
     totalAmbassadors: number;
     activeAmbassadors: number;
     totalGiftRequests: number;
+    totalVouchers?: number;
+    activeVouchers?: number;
+    seedResetEnabled?: boolean;
     lowStockProducts: Product[];
     statusCounts: Record<OrderStatus, number>;
     dailyRevenue: DailyRevenuePoint[];
@@ -311,6 +322,9 @@ export interface AuthUser {
   fullName: string;
   role: UserRole;
   phone: string | null;
+  email?: string | null;
+  defaultAddress?: string | null;
+  avatarUrl?: string | null;
   ambassadorCode: string | null;
 }
 
@@ -320,6 +334,9 @@ export interface AdminUser {
   fullName: string;
   role: UserRole;
   phone: string | null;
+  email?: string | null;
+  defaultAddress?: string | null;
+  avatarUrl?: string | null;
   ambassadorCode: string | null;
   active: boolean;
   createdAt: string;
@@ -336,6 +353,7 @@ export interface AdminAmbassador {
   avatarUrl: string | null;
   commissionRate: number;
   partnerDiscountRate: number;
+  curatedProductIds?: number[];
   active: boolean;
   createdAt: string;
   totalReferredOrders: number;
@@ -346,9 +364,97 @@ export interface AdminAmbassador {
   earnedCommission: number;
   pendingCommission: number;
   giftServiceCommission: number;
+  pendingGiftCommission?: number;
   totalPayoutEligible: number;
   giftRequestsCount: number;
   tier: string;
+}
+
+export interface RegisterPayload {
+  username: string;
+  password: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+}
+
+export interface UpdateUserProfilePayload {
+  fullName: string;
+  phone: string;
+  email?: string;
+  defaultAddress?: string;
+  avatarUrl?: string;
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface AdminVoucherPayload {
+  code: string;
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: number;
+  maxDiscount: number;
+  minOrderAmount: number;
+  description: string;
+  active: boolean;
+}
+
+export interface AdminCreateAmbassadorPayload {
+  code: string;
+  name: string;
+  segment: string;
+  phone: string;
+  email: string;
+  bio?: string;
+  avatarUrl?: string;
+  commissionRate: number;
+  partnerDiscountRate: number;
+  curatedProductIds?: number[];
+  createAccount?: boolean;
+  username?: string;
+  password?: string;
+}
+
+export interface AdminUpdateAmbassadorPayload {
+  name: string;
+  segment: string;
+  phone: string;
+  email: string;
+  bio?: string;
+  avatarUrl?: string;
+  commissionRate: number;
+  partnerDiscountRate: number;
+  curatedProductIds?: number[];
+  active: boolean;
+}
+
+export interface AdminCreateUserPayload {
+  username: string;
+  password: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  role: UserRole;
+  ambassadorCode?: string | null;
+}
+
+export interface UpdateGiftRequestStatusPayload {
+  status: GiftRequestStatus;
+  notes?: string;
+  budgetPerSet?: number;
+  ambassadorCode?: string | null;
+}
+
+export interface SeedResetResponse {
+  reset: boolean;
+  message: string;
+  productsCount: number;
+  vouchersCount: number;
+  ordersCount: number;
+  ambassadorsCount: number;
+  giftRequestsCount: number;
 }
 
 export interface AuthTokenResponse {
@@ -359,13 +465,6 @@ export interface AuthTokenResponse {
 export interface LoginPayload {
   username: string;
   password: string;
-}
-
-export interface RegisterPayload {
-  username: string;
-  password: string;
-  fullName: string;
-  phone: string;
 }
 
 export interface ToastMessage {

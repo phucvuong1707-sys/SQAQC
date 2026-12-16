@@ -44,9 +44,11 @@ public class SecurityConfig {
                         .accessDeniedHandler(restSecurityErrorHandler)
                 )
                 .authorizeHttpRequests(auth -> auth
-                        // Auth public endpoints
+                        // Auth endpoints
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/auth/profile").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/change-password").authenticated()
 
                         // Public storefront read endpoints
                         .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/*").permitAll()
@@ -59,15 +61,18 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/ambassadors/*/profile").hasAnyRole("AMBASSADOR", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/ambassadors", "/api/ambassadors/*").permitAll()
 
-                        // Custom Lotus Gift Set Service: anyone can request a quote; only Admin lists/updates all contracts
+                        // Custom Lotus Gift Set Service: create & fail-closed lookup are public; my-requests & cancel require login; list/status require ADMIN
                         .requestMatchers(HttpMethod.POST, "/api/gift-requests").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/gift-requests/lookup").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/gift-requests/my").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/gift-requests/*/customer-cancel").authenticated()
                         .requestMatchers("/api/gift-requests/**").hasRole("ADMIN")
 
                         // Order endpoints: checkout & exact phone lookup are public; my-orders & cancel require login; list/status require ADMIN
                         .requestMatchers(HttpMethod.POST, "/api/orders").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/orders/lookup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/orders/my").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/orders/*/customer-cancel").hasAnyRole("CUSTOMER", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/orders/*/customer-cancel").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/orders").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasRole("ADMIN")
 

@@ -60,6 +60,7 @@ const CUSTOMER_NAV_ITEMS: {
 }[] = [
   { id: 'store', label: 'Khám phá', icon: Compass },
   { id: 'products', label: 'Cửa hàng Sen', icon: ShoppingBag },
+  { id: 'ambassadors', label: 'Góc Đại sứ', icon: Sparkles },
   { id: 'gift-service', label: 'Set Quà', icon: Gift },
   { id: 'lookup', label: 'Tra cứu đơn', icon: PackageSearch },
   { id: 'profile', label: 'Hồ sơ', icon: User },
@@ -71,9 +72,10 @@ const AMBASSADOR_NAV_ITEMS: {
   icon: React.FC<{ className?: string }>;
 }[] = [
   { id: 'overview', label: 'Portal Đại sứ', icon: Award },
+  { id: 'orders', label: 'Đơn & Dự án', icon: ClipboardList },
   { id: 'ecosystem', label: 'Hệ sinh thái', icon: Orbit },
   { id: 'b2a-impact', label: 'Hiệu quả B2A', icon: BarChart3 },
-  { id: 'curated', label: 'Đại sứ CLB', icon: Sparkles },
+  { id: 'curated', label: 'Góc Tuyển Chọn', icon: Sparkles },
   { id: 'profile', label: 'Hồ sơ', icon: User },
 ];
 
@@ -213,7 +215,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenCart}
               title={`Đang kích hoạt ưu đãi đối tác -${selectedAmbassador.partnerDiscountRate}% từ ${selectedAmbassador.name}`}
-              className="hidden shrink-0 items-center gap-1 rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-[11px] font-medium text-[#d42672] ring-1 ring-[#fbcfe3] transition hover:bg-[#fcd5e6] 2xl:inline-flex"
+              className="hidden shrink-0 items-center gap-1 rounded-full bg-[#ffeef5] px-2.5 py-0.5 text-[11px] font-medium text-[#d42672] ring-1 ring-[#fbcfe3] transition hover:bg-[#fcd5e6] sm:inline-flex"
             >
               <Award className="h-3 w-3 text-[#ff559d]" />
               <span>{selectedAmbassador.code}</span>
@@ -297,8 +299,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* Right: Auth / Profile Dropdown + Cart (Guest & Customer only) + Mobile Hamburger */}
+        {/* Right: Theme + Auth / Profile Dropdown + Cart (Guest & Customer only) + Mobile Hamburger */}
         <div className="flex shrink-0 flex-nowrap items-center gap-2 whitespace-nowrap lg:justify-self-end">
+          <CompactThemeButton
+            themeMode={themeMode}
+            resolvedTheme={resolvedTheme}
+            onChange={onThemeChange}
+          />
           {currentUser && roleMeta ? (
             <div className="relative shrink-0" ref={dropdownRef}>
               <button
@@ -520,11 +527,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <CompactThemeButton
-                themeMode={themeMode}
-                resolvedTheme={resolvedTheme}
-                onChange={onThemeChange}
-              />
               <button
                 type="button"
                 onClick={onOpenAuth}

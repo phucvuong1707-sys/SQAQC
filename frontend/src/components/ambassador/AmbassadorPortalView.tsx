@@ -3,10 +3,15 @@ import {
   Award,
   Coins,
   Copy,
+  Download,
+  Eye,
   Gift,
+  Link2,
+  Search,
   ShoppingBag,
   Sparkles,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { resolveAmbassadorAvatar } from '../../data/b2aPagesContent';
@@ -18,11 +23,18 @@ import {
   AmbassadorDashboard,
   AmbassadorTab,
   AuthUser,
+  B2AAnalytics,
   CustomerTab,
+  Order,
+  OrderStatus,
   Product,
   Voucher,
 } from '../../types';
 import {
+  buildReferralLink,
+  computeEffectiveProductPrice,
+  computeEstimatedCommission,
+  DEFAULT_GIFT_COMMISSION_RATE,
   FALLBACK_PRODUCT_IMAGE,
   formatDateTime,
   formatVND,
@@ -36,6 +48,7 @@ interface AmbassadorPortalViewProps {
   ambassadors: Ambassador[];
   products: Product[];
   vouchers: Voucher[];
+  b2aAnalytics?: B2AAnalytics | null;
   currentUser: AuthUser;
   onProfileUpdated?: (updated: Ambassador) => Promise<void> | void;
   notify: (
@@ -51,6 +64,7 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
   ambassadors,
   products,
   vouchers,
+  b2aAnalytics = null,
   currentUser,
   onProfileUpdated,
   notify,
@@ -70,6 +84,10 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
 
   const [dashboard, setDashboard] = useState<AmbassadorDashboard | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [curatedCategoryFilter, setCuratedCategoryFilter] = useState<string>('ALL');
+  const [detailOrder, setDetailOrder] = useState<Order | null>(null);
 
   const loadDashboard = useCallback(
     async (code: string) => {
@@ -95,9 +113,27 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
   const curatedProducts = useMemo(() => {
     if (!dashboard) return [];
     const ids = dashboard.ambassador.curatedProductIds ?? [];
-    const matched = products.filter((p) => ids.includes(p.id));
-    return matched.length > 0 ? matched : products.slice(0, 4);
+    return products.filter((p) => ids.includes(p.id));
   }, [dashboard, products]);
+
+  const filteredCuratedProducts = useMemo(() => {
+    if (curatedCategoryFilter === 'ALL') return curatedProducts;
+    return curatedProducts.filter((p) => p.category === curatedCategoryFilter);
+  }, [curatedProducts, curatedCategoryFilter]);
+
+  const filteredReferredOrders = useMemo(() => {
+    const list = dashboard?.referredOrders ?? [];
+    const q = orderQuery.trim().toLowerCase();
+    return list.filter((order) => {
+      if (orderStatusFilter !== 'ALL' && order.status !== orderStatusFilter) return false;
+      if (!q) return true;
+      return (
+        order.orderCode.toLowerCase().includes(q) ||
+        order.customerName.toLowerCase().includes(q) ||
+        order.customerPhone.includes(q)
+      );
+    });
+  }, [dashboard?.referredOrders, orderStatusFilter, orderQuery]);
 
   const handleCopyCode = (codeOverride?: string) => {
     const code = codeOverride ?? dashboard?.ambassador.code;
@@ -110,11 +146,47 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
     );
   };
 
+  const handleCopyReferralLink = (codeOverride?: string) => {
+    const code = codeOverride ?? dashboard?.ambassador.code;
+    if (!code) return;
+    const url = buildReferralLink(code);
+    void navigator.clipboard?.writeText(url);
+    notify('success', `Đã sao chép Link giới thiệu ${code}`, url);
+  };
+
+  const handleExportOrdersCsv = () => {
+    if (filteredReferredOrders.length === 0) {
+      notify('info', 'Không có đơn hàng để xuất CSV');
+      return;
+    }
+    const header = ['MaDon', 'KhachHang', 'SDT', 'TamTinh', 'ThucThu', 'TrangThai', 'HoaHong', 'NgayTao'];
+    const rows = filteredReferredOrders.map((o) => [
+      o.orderCode,
+      `"${o.customerName.replace(/"/g, '""')}"`,
+      o.customerPhone,
+      o.subtotal,
+      o.finalTotal,
+      o.status,
+      o.commissionAmount,
+      o.createdAt,
+    ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `don-hang-dai-su-${ambassadorCode.toLowerCase()}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    notify('success', 'Đã xuất bảng đơn hàng CSV');
+  };
+
   const handleInternalB2ANav = (targetTab: CustomerTab) => {
     if (targetTab === 'ecosystem') onTabChange('ecosystem');
     else if (targetTab === 'b2a-impact') onTabChange('b2a-impact');
-    else if (targetTab === 'products') onTabChange('curated');
-    else onTabChange('overview');
+    else if (targetTab === 'products') {
+      setCuratedCategoryFilter('ALL');
+      onTabChange('curated');
+    } else onTabChange('overview');
   };
 
   // Dedicated B2A Ecosystem & B2A Impact views strictly inside Ambassador Portal
@@ -125,6 +197,7 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
         ambassadors={ambassadors}
         vouchers={vouchers}
         selectedAmbassador={ownAmbassadorProfile}
+        viewerRole="ambassador"
         onSelectAmbassador={(amb) => {
           handleCopyCode(amb.code);
           onTabChange('curated');
@@ -157,12 +230,17 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
         products={products}
         ambassadors={ambassadors}
         vouchers={vouchers}
+        b2aAnalytics={b2aAnalytics}
         selectedAmbassador={ownAmbassadorProfile}
+        viewerRole="ambassador"
         onSelectAmbassador={(amb) => {
           handleCopyCode(amb.code);
           onTabChange('curated');
         }}
-        onJumpToCategory={() => onTabChange('curated')}
+        onJumpToCategory={(cat) => {
+          setCuratedCategoryFilter(cat);
+          onTabChange('curated');
+        }}
         onNavigateTab={handleInternalB2ANav}
         onOpenAmbassadorPortal={() => onTabChange('overview')}
         notify={notify}
@@ -226,6 +304,14 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => handleCopyReferralLink()}
+                className="inline-flex items-center gap-1.5 rounded-[13px] bg-[#ffce2b] px-3.5 py-2.5 text-xs font-semibold text-[#14121a] transition hover:bg-[#f5c218]"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                <span>Copy Link (?ref)</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onTabChange('curated')}
                 className="inline-flex items-center gap-1.5 rounded-[13px] bg-[#ff6bab] px-4 py-2.5 text-xs font-medium text-white shadow-sm transition hover:bg-[#ff559d]"
               >
@@ -277,10 +363,10 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
                 </p>
               </div>
 
-              <div className="flex flex-col justify-between rounded-[24px] bg-[#f7f7f9] p-5 text-[#14121a]">
+              <div className="flex flex-col justify-between rounded-[24px] bg-[#f7f7f9] p-5 text-[#14121a] ring-1 ring-[#ecebf0]">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-[#6f6d78]">
-                    Hoa hồng Dịch vụ Set Quà (8%)
+                    Hoa hồng Set Quà Đã Chốt ({DEFAULT_GIFT_COMMISSION_RATE}%)
                   </span>
                   <Gift className="h-4 w-4 text-[#fa7921]" />
                 </div>
@@ -288,7 +374,8 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
                   {formatVND(dashboard.giftServiceCommission)}
                 </p>
                 <p className="mt-2 text-xs text-[#6f6d78]">
-                  {dashboard.referredGiftRequests.length} dự án quà tặng CLB / Doanh nghiệp
+                  Dự kiến chờ chốt: {formatVND(dashboard.pendingGiftCommission ?? 0)} (
+                  {dashboard.referredGiftRequests.length} dự án)
                 </p>
               </div>
 
@@ -309,22 +396,61 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
 
           {/* Referred Retail Orders (shown on 'overview' and 'orders') */}
           {(activeTab === 'overview' || activeTab === 'orders') && (
-            <div className="rounded-[28px] bg-[#f7f7f9] p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-[28px] bg-[#f7f7f9] p-6 ring-1 ring-[#ecebf0]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-xl font-normal tracking-[-0.5px] text-[#14121a]">
-                    Đơn hàng Khách mua qua mã {dashboard.ambassador.code} (
+                    Đơn hàng Khách mua qua mã {dashboard.ambassador.code} ({filteredReferredOrders.length}/
                     {dashboard.totalReferredOrders})
                   </h2>
                   <p className="mt-0.5 text-xs text-[#6f6d78]">
                     Theo dõi trạng thái đơn hàng giới thiệu, doanh thu thực thu và hoa hồng ghi nhận.
                   </p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9e9ca8]" />
+                    <input
+                      type="text"
+                      value={orderQuery}
+                      onChange={(e) => setOrderQuery(e.target.value)}
+                      placeholder="Tìm mã đơn / khách..."
+                      className="w-44 rounded-full border border-[#e2e1e8] bg-white py-1.5 pl-8 pr-3 text-xs text-[#14121a] outline-none focus:border-[#5e27f7]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportOrdersCsv}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#14121a] ring-1 ring-[#e2e1e8] transition hover:ring-[#5e27f7]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Xuất CSV</span>
+                  </button>
+                </div>
               </div>
 
-              {dashboard.referredOrders.length === 0 ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {(['ALL', 'PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED'] as const).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setOrderStatusFilter(st)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                        orderStatusFilter === st
+                          ? 'bg-[#14121a] text-white'
+                          : 'bg-white text-[#6f6d78] ring-1 ring-[#ecebf0] hover:text-[#14121a]'
+                      }`}
+                    >
+                      {st === 'ALL' ? 'Tất cả' : ORDER_STATUS_META[st].label}
+                    </button>
+                  )
+                )}
+              </div>
+
+              {filteredReferredOrders.length === 0 ? (
                 <p className="py-8 text-center text-sm text-[#6f6d78]">
-                  Chưa có đơn hàng nào gắn mã Đại sứ này.
+                  Chưa có đơn hàng nào khớp bộ lọc hiện tại.
                 </p>
               ) : (
                 <div className="mt-4 overflow-x-auto rounded-[20px] bg-white p-3 ring-1 ring-[#ecebf0]">
@@ -337,10 +463,11 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
                         <th className="px-3 py-2.5">Thực thu</th>
                         <th className="px-3 py-2.5">Trạng thái</th>
                         <th className="px-3 py-2.5 text-right">Hoa hồng ghi nhận</th>
+                        <th className="px-3 py-2.5 text-right">Chi tiết</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#ecebf0]">
-                      {dashboard.referredOrders.map((order) => {
+                      {filteredReferredOrders.map((order) => {
                         const meta = ORDER_STATUS_META[order.status];
                         return (
                           <tr key={order.id} className="hover:bg-[#f7f7f9]/60">
@@ -369,6 +496,16 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
                             </td>
                             <td className="px-3 py-3 text-right font-display font-semibold text-[#ff559d]">
                               {formatVND(order.commissionAmount)}
+                            </td>
+                            <td className="px-3 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setDetailOrder(order)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#f7f7f9] text-[#3a3745] transition hover:bg-[#5e27f7] hover:text-white"
+                                aria-label={`Xem đơn ${order.orderCode}`}
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </button>
                             </td>
                           </tr>
                         );
@@ -439,80 +576,181 @@ export const AmbassadorPortalView: React.FC<AmbassadorPortalViewProps> = ({
 
           {/* Curated Referral Product Showcase inside Ambassador Portal ('curated' tab) */}
           {activeTab === 'curated' && (
-            <div className="rounded-[28px] bg-[#f7f7f9] p-6">
+            <div className="rounded-[28px] bg-[#f7f7f9] p-6 ring-1 ring-[#ecebf0]">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-xl font-normal tracking-[-0.5px] text-[#14121a]">
-                    Danh mục Sản phẩm Sen Đại sứ Tuyển chọn ({curatedProducts.length})
+                    Danh mục Sản phẩm Sen Đại sứ Tuyển chọn ({filteredCuratedProducts.length})
                   </h2>
                   <p className="mt-0.5 text-xs text-[#6f6d78]">
                     Chia sẻ mã{' '}
                     <strong className="font-mono text-[#5e27f7]">{dashboard.ambassador.code}</strong>{' '}
-                    để khách hàng nhận ưu đãi -{dashboard.ambassador.partnerDiscountRate}% và bạn
+                    để khách hàng nhận ưu đãi -{dashboard.ambassador.partnerDiscountRate}% (tối đa 50.000đ) và bạn
                     nhận {dashboard.ambassador.commissionRate}% hoa hồng thực thu.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopyCode()}
-                  className="inline-flex items-center gap-1.5 rounded-[12px] bg-[#5e27f7] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#4c1ae1]"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>Sao chép mã {dashboard.ambassador.code}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {curatedCategoryFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setCuratedCategoryFilter('ALL')}
+                      className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#14121a] ring-1 ring-[#e2e1e8]"
+                    >
+                      Đang lọc: {curatedCategoryFilter}
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCopyReferralLink()}
+                    className="inline-flex items-center gap-1.5 rounded-[12px] bg-white px-3.5 py-2 text-xs font-medium text-[#14121a] ring-1 ring-[#e2e1e8] transition hover:ring-[#5e27f7]"
+                  >
+                    <Link2 className="h-3.5 w-3.5 text-[#5e27f7]" />
+                    <span>Sao chép Link</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCode()}
+                    className="inline-flex items-center gap-1.5 rounded-[12px] bg-[#5e27f7] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#4c1ae1]"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Sao chép mã {dashboard.ambassador.code}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {curatedProducts.map((product) => {
-                  const discountedPrice = Math.round(
-                    product.price * (1 - dashboard.ambassador.partnerDiscountRate / 100)
-                  );
-                  const estCommission = Math.round(
-                    (discountedPrice * dashboard.ambassador.commissionRate) / 100
-                  );
-                  return (
-                    <div
-                      key={product.id}
-                      className="flex flex-col justify-between overflow-hidden rounded-[22px] bg-white p-3.5 ring-1 ring-[#ecebf0]"
+              {filteredCuratedProducts.length === 0 ? (
+                <div className="mt-5 rounded-[20px] bg-white p-8 text-center ring-1 ring-[#ecebf0]">
+                  <p className="text-sm font-medium text-[#14121a]">
+                    Chưa có sản phẩm nào trong Góc Tuyển Chọn{curatedCategoryFilter !== 'ALL' ? ` thuộc nhóm ${curatedCategoryFilter}` : ''}.
+                  </p>
+                  <div className="mt-3 flex justify-center gap-2">
+                    {curatedCategoryFilter !== 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => setCuratedCategoryFilter('ALL')}
+                        className="btn-outline-pill !py-1.5 !text-xs"
+                      >
+                        Xem tất cả tuyển chọn
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onTabChange('profile')}
+                      className="btn-violet !py-1.5 !text-xs"
                     >
-                      <div>
-                        <div className="aspect-[4/3] overflow-hidden rounded-[16px] bg-[#f5f5f7]">
-                          <img
-                            src={product.imageUrl || FALLBACK_PRODUCT_IMAGE}
-                            alt={product.name}
-                            onError={(e) => {
-                              if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
-                                e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
-                              }
-                            }}
-                            className="h-full w-full object-cover"
-                          />
+                      Chọn sản phẩm trong Hồ sơ
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {filteredCuratedProducts.map((product) => {
+                    const discountedPrice = computeEffectiveProductPrice(
+                      product.price,
+                      dashboard.ambassador.partnerDiscountRate
+                    );
+                    const estCommission = computeEstimatedCommission(
+                      discountedPrice,
+                      dashboard.ambassador.commissionRate
+                    );
+                    return (
+                      <div
+                        key={product.id}
+                        className="flex flex-col justify-between overflow-hidden rounded-[22px] bg-white p-3.5 ring-1 ring-[#ecebf0]"
+                      >
+                        <div>
+                          <div className="aspect-[4/3] overflow-hidden rounded-[16px] bg-[#f5f5f7]">
+                            <img
+                              src={product.imageUrl || FALLBACK_PRODUCT_IMAGE}
+                              alt={product.name}
+                              onError={(e) => {
+                                if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+                                  e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                                }
+                              }}
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <span className="mt-2.5 inline-block text-[11px] font-medium text-[#6f6d78]">
+                            {product.category}
+                          </span>
+                          <h3 className="mt-0.5 line-clamp-2 text-sm font-medium text-[#14121a]">
+                            {product.name}
+                          </h3>
                         </div>
-                        <span className="mt-2.5 inline-block text-[11px] font-medium text-[#6f6d78]">
-                          {product.category}
-                        </span>
-                        <h3 className="mt-0.5 line-clamp-2 text-sm font-medium text-[#14121a]">
-                          {product.name}
-                        </h3>
-                      </div>
 
-                      <div className="mt-3 space-y-1.5 border-t border-[#ecebf0] pt-2.5 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#6f6d78]">Giá niêm yết:</span>
-                          <span className="font-medium text-[#14121a]">
-                            {formatVND(product.price)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#6f6d78]">Hoa hồng ước tính:</span>
-                          <span className="font-semibold text-[#d42672]">
-                            +{formatVND(estCommission)}/SP
-                          </span>
+                        <div className="mt-3 space-y-1.5 border-t border-[#ecebf0] pt-2.5 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#6f6d78]">Giá qua Đại sứ:</span>
+                            <span className="font-semibold text-[#14121a]">
+                              {formatVND(discountedPrice)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#6f6d78]">Hoa hồng ước tính:</span>
+                            <span className="font-semibold text-[#d42672]">
+                              +{formatVND(estCommission)}/SP
+                            </span>
+                          </div>
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {detailOrder && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-[#100d1c]/60 p-4 backdrop-blur-sm"
+              onClick={() => setDetailOrder(null)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-2xl ring-1 ring-[#ecebf0]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between border-b border-[#ecebf0] pb-3">
+                  <div>
+                    <h3 className="font-mono text-base font-bold text-[#14121a]">
+                      Đơn giới thiệu {detailOrder.orderCode}
+                    </h3>
+                    <p className="text-xs text-[#6f6d78]">
+                      {detailOrder.customerName} ({detailOrder.customerPhone}) •{' '}
+                      {formatDateTime(detailOrder.createdAt)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailOrder(null)}
+                    className="rounded-full p-1.5 text-[#6f6d78] hover:bg-[#f7f7f9]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-3 divide-y divide-[#ecebf0] text-xs">
+                  {detailOrder.items.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between py-2">
+                      <span className="text-[#14121a]">
+                        {item.productName} × <strong>{item.quantity}</strong>
+                      </span>
+                      <span className="font-mono font-semibold text-[#14121a]">
+                        {formatVND(item.lineTotal)}
+                      </span>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-[#ecebf0] pt-3 text-xs">
+                  <span className="text-[#6f6d78]">
+                    Thực thu: <strong className="text-[#14121a]">{formatVND(detailOrder.finalTotal)}</strong>
+                  </span>
+                  <span className="font-semibold text-[#ff559d]">
+                    Hoa hồng: {formatVND(detailOrder.commissionAmount)}
+                  </span>
+                </div>
               </div>
             </div>
           )}

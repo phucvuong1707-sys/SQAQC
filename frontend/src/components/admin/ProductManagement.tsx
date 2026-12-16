@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, Package, Pencil, Plus, PlusCircle, Search, Trash2 } from 'lucide-react';
 import { api } from '../../api/client';
 import { LOTUS_CATEGORIES, Product, ProductPayload } from '../../types';
 import { FALLBACK_PRODUCT_IMAGE, formatVND } from '../../utils/format';
@@ -8,6 +8,7 @@ import { ProductFormModal } from './ProductFormModal';
 
 interface ProductManagementProps {
   products: Product[];
+  initialStockFilter?: 'ALL' | 'LOW';
   loading: boolean;
   onChanged: () => Promise<void> | void;
   notify: (
@@ -17,31 +18,44 @@ interface ProductManagementProps {
   ) => void;
 }
 
-type StockFilter = 'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
+type StockFilter = 'ALL' | 'IN_STOCK' | 'LOW_ALERT' | 'LOW_STOCK' | 'OUT_OF_STOCK';
+
+const ITEMS_PER_PAGE = 8;
 
 export const ProductManagement: React.FC<ProductManagementProps> = ({
   products,
+  initialStockFilter = 'ALL',
   loading,
   onChanged,
   notify,
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
-  const [stockFilter, setStockFilter] = useState<StockFilter>('ALL');
+  const [stockFilter, setStockFilter] = useState<StockFilter>(
+    initialStockFilter === 'LOW' ? 'LOW_ALERT' : 'ALL'
+  );
+  const [page, setPage] = useState(1);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
+  const [restockingId, setRestockingId] = useState<number | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    setStockFilter(initialStockFilter === 'LOW' ? 'LOW_ALERT' : 'ALL');
+    setPage(1);
+  }, [initialStockFilter]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
       if (stockFilter === 'IN_STOCK' && p.stock < 5) return false;
+      if (stockFilter === 'LOW_ALERT' && p.stock >= 5) return false;
       if (stockFilter === 'LOW_STOCK' && (p.stock <= 0 || p.stock >= 5)) return false;
       if (stockFilter === 'OUT_OF_STOCK' && p.stock !== 0) return false;
       if (!q) return true;
@@ -52,6 +66,56 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
       );
     });
   }, [products, search, categoryFilter, stockFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filtered.slice(start, start + ITEMS_PER_PAGE);
+  }, [filtered, safePage]);
+
+  const handleQuickRestock = async (product: Product, delta = 10) => {
+    setRestockingId(product.id);
+    try {
+      await api.updateAdminProduct(product.id, {
+        name: product.name,
+        category: product.category,
+        price: product.price,
+        stock: product.stock + delta,
+        imageUrl: product.imageUrl,
+        description: product.description,
+      });
+      await onChanged();
+      notify('success', `Đã nhập thêm +${delta} cho ${product.name}`, `Tồn kho mới: ${product.stock + delta}`);
+    } catch (err) {
+      notify('error', 'Nhập kho thất bại', err instanceof Error ? err.message : '');
+    } finally {
+      setRestockingId(null);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (filtered.length === 0) {
+      notify('info', 'Không có sản phẩm để xuất CSV');
+      return;
+    }
+    const header = ['ID', 'TenSanPham', 'DanhMuc', 'GiaBan', 'TonKho'];
+    const rows = filtered.map((p) => [
+      p.id,
+      `"${p.name.replace(/"/g, '""')}"`,
+      `"${p.category.replace(/"/g, '""')}"`,
+      p.price,
+      p.stock,
+    ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'lotusshop-products.csv';
+    link.click();
+    URL.revokeObjectURL(link.href);
+    notify('success', 'Đã xuất danh mục sản phẩm CSV');
+  };
 
   const stockStats = useMemo(() => {
     let inStock = 0;
@@ -130,14 +194,24 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111827] px-4 py-2.5 text-xs font-medium text-white shadow-sm transition hover:bg-[#231f31] sm:text-sm"
-          >
-            <Plus className="h-4 w-4 text-[#ffce2b]" />
-            <span>Thêm sản phẩm mới</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs font-medium text-[#14121a] transition hover:border-[#5e27f7]"
+            >
+              <Download className="h-4 w-4" />
+              <span>Xuất CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111827] px-4 py-2.5 text-xs font-medium text-white shadow-sm transition hover:bg-[#231f31] sm:text-sm"
+            >
+              <Plus className="h-4 w-4 text-[#ffce2b]" />
+              <span>Thêm sản phẩm mới</span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12">
@@ -146,7 +220,10 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Tìm tên sản phẩm, mô tả..."
               className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] py-2.5 pl-10 pr-3.5 text-sm text-[#14121a] placeholder-[#9e9ca8] outline-none transition focus:border-[#5e27f7] focus:bg-white"
             />
@@ -155,7 +232,10 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
           <div className="md:col-span-4">
             <select
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(1);
+              }}
               aria-label="Lọc theo danh mục"
               className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] px-3.5 py-2.5 text-sm text-[#14121a] outline-none transition focus:border-[#5e27f7] focus:bg-white"
             >
@@ -171,17 +251,48 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
           <div className="md:col-span-3">
             <select
               value={stockFilter}
-              onChange={(e) => setStockFilter(e.target.value as StockFilter)}
+              onChange={(e) => {
+                setStockFilter(e.target.value as StockFilter);
+                setPage(1);
+              }}
               aria-label="Lọc theo trạng thái tồn kho"
               className="w-full rounded-xl border border-gray-200 bg-[#f7f7f9] px-3.5 py-2.5 text-sm text-[#14121a] outline-none transition focus:border-[#5e27f7] focus:bg-white"
             >
               <option value="ALL">Tất cả trạng thái kho</option>
               <option value="IN_STOCK">Còn hàng (≥ 5)</option>
-              <option value="LOW_STOCK">Sắp hết (&lt; 5)</option>
+              <option value="LOW_ALERT">Cảnh báo kho (&lt; 5)</option>
+              <option value="LOW_STOCK">Sắp hết (1–4)</option>
               <option value="OUT_OF_STOCK">Hết hàng (0)</option>
             </select>
           </div>
         </div>
+
+        {filtered.length > ITEMS_PER_PAGE && (
+          <div className="flex items-center justify-between border-t border-gray-200 bg-[#f7f7f9] px-5 py-3 text-xs text-[#6f6d78]">
+            <span>
+              Trang <strong className="text-[#14121a]">{safePage}</strong> / {totalPages} •{' '}
+              {filtered.length} sản phẩm
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1 font-medium text-[#14121a] disabled:opacity-40"
+              >
+                Trước
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1 font-medium text-[#14121a] disabled:opacity-40"
+              >
+                Sau
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* BLOCK 2: Product Table */}
@@ -220,7 +331,7 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
                   </td>
                 </tr>
               ) : (
-                filtered.map((product) => (
+                paginatedProducts.map((product) => (
                   <tr key={product.id} className="transition hover:bg-[#f7f7f9]/60">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -272,6 +383,18 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        {product.stock < 5 && (
+                          <button
+                            type="button"
+                            disabled={restockingId === product.id}
+                            onClick={() => void handleQuickRestock(product, 10)}
+                            title="Nhập nhanh +10 sản phẩm vào kho"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#e9fbf2] px-2.5 py-1.5 text-xs font-semibold text-[#0d7a4b] transition hover:bg-[#0d7a4b] hover:text-white disabled:opacity-50"
+                          >
+                            <PlusCircle className="h-3.5 w-3.5" />
+                            <span>+10</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(product)}
@@ -296,6 +419,33 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({
             </tbody>
           </table>
         </div>
+
+        {filtered.length > ITEMS_PER_PAGE && (
+          <div className="flex items-center justify-between border-t border-gray-200 bg-[#f7f7f9] px-5 py-3 text-xs text-[#6f6d78]">
+            <span>
+              Trang <strong className="text-[#14121a]">{safePage}</strong> / {totalPages} •{' '}
+              {filtered.length} sản phẩm
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1 font-medium text-[#14121a] disabled:opacity-40"
+              >
+                Trước
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1 font-medium text-[#14121a] disabled:opacity-40"
+              >
+                Sau
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <ProductFormModal
