@@ -84,7 +84,7 @@ cd backend
    - **Đáp:** Ở kiểm thử tích hợp JUnit (`@BeforeEach`), nhóm gọi `DataSeeder.resetSeedData()` trong môi trường H2 độc lập để khôi phục chính xác trạng thái chuẩn (8 sản phẩm Sen, 2 voucher, 3 Đại sứ, 4 đơn hàng, 2 dự án set quà) trước mỗi test method. Ngoài ra, danh sách sản phẩm Đại sứ khuyên dùng được ánh xạ động theo chỉ số thứ tự thay vì cứng hóa `id` tự tăng, đảm bảo reset bao nhiêu lần cũng không gãy liên kết.
 
 9. **Hỏi: Tại sao trong `ci-sqa.yml`, bước chạy Newman trên bản `v1.0 Beta` lại đặt `continue-on-error: true`?**
-   - **Đáp:** Vì bộ Postman Collection được viết theo **kỳ vọng bảo mật chuẩn (To-Be)** (kỳ vọng API chặn IDOR trả `403` và chặn `@@@`). Khi chạy trên bản `v1.0 Beta` đang cài lỗi, Newman chắc chắn báo FAIL ở các assertion bảo mật và xuất file `newman-report.json` làm **bằng chứng lỗi tự động trên CI** mà không chặn việc xuất artifact báo cáo. Còn trên bản `v2.0 Production`, toàn bộ kiểm thử bảo mật đều PASS 100%.
+   - **Đáp:** Vì bộ Postman Collection được viết theo **kỳ vọng bảo mật chuẩn (To-Be)** (kỳ vọng API chặn IDOR trả `403` và chặn `@@@`). Khi chạy trên bản nền `v1.0 Beta` chưa có tầng bảo mật, Newman báo FAIL ở các assertion bảo mật và xuất file `newman-report.json` làm **bằng chứng lỗi tự động trên CI** mà không chặn việc xuất artifact báo cáo. Còn trên bản `v2.0`, toàn bộ 6 bước kiểm thử bảo mật đều PASS 100%.
 
 10. **Hỏi: Nhóm dùng kỹ thuật thiết kế Test Case hộp đen nào cho Voucher `UEH10` và Tồn kho?**
     - **Đáp:** Kết hợp **Phân hoạch tương đương (Equivalence Partitioning)** và **Phân tích giá trị biên (Boundary Value Analysis)**:
