@@ -1,6 +1,6 @@
 # LOTUS SHOP (B2A2C) – Hệ sinh thái Thương mại Sản phẩm Sen & Thiên nhiên
 
-Ứng dụng Full-Stack thương mại hóa theo mô hình **B2A2C (Business → Ambassador → Customer)** lấy **Hoa Sen & Thiên nhiên** làm chủ đạo, kết nối từ nền tảng sản xuất & dịch vụ chế tác (**Business**) qua mạng lưới Đại sứ CLB Sinh viên UEH & KOC sống xanh (**Ambassador**) đến khách hàng cá nhân & tổ chức (**Customer**).
+Ứng dụng thương mại hóa theo mô hình **B2A2C (Business → Ambassador → Customer)** lấy **Hoa Sen & Thiên nhiên** làm chủ đạo, kết nối từ nền tảng sản xuất & dịch vụ chế tác (**Business**) qua mạng lưới Đại sứ CLB Sinh viên UEH & KOC sống xanh (**Ambassador**) đến khách hàng cá nhân & tổ chức (**Customer**).
 
 Dự án được thiết kế theo **chiến lược kiểm định 2 phiên bản** phục vụ học phần **Đảm bảo và Kiểm soát Chất lượng Phần mềm (SQA & QC – Nhóm 09 – UEH)**:
 - **Nhánh `master` (Tag `v1.0.0-beta` / `v1.0-beta-sqa`, commit `529b622` — Release v1.0 Beta)**: Phiên bản nền sơ khởi (Baseline) dùng để thực thi rà soát, phân tích tĩnh và kiểm thử phát hiện **6 lỗi nghiệp vụ (`SQA-BUG-01..06`)** cùng **10 lỗ hổng phân quyền/bảo mật (`DEF-AC-001..010`)**.
