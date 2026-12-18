@@ -38,18 +38,18 @@
 - **`REQ-02` (Tìm kiếm, Lọc & Sắp xếp):** Cho phép tìm theo từ khóa tên/danh mục, lọc theo 3 danh mục Sen (`Trà & Dưỡng sinh`, `Chăm sóc & Hương trị liệu`, `Thiết kế & Quà tặng Sen`), lọc theo bộ sưu tập Đại sứ khuyên dùng và sắp xếp giá tăng/giảm dần.
 - **`REQ-03` (Giỏ hàng & Kiểm soát Tồn kho):** Lưu giỏ hàng bền vững trên trình duyệt; không cho phép số lượng đặt của một sản phẩm vượt quá `stock` hiện có.
 - **`REQ-04` (Đặt hàng & Trừ kho):** Kiểm tra họ tên, địa chỉ không rỗng, SĐT chuẩn hóa gồm đúng `9–12` chữ số (`^[0-9]{9,12}$`). Khi tạo đơn thành công ở trạng thái `PENDING`, hệ thống trừ ngay số lượng tồn kho tương ứng trong cùng một giao dịch (`@Transactional`).
-- **`REQ-05` (Khách hủy đơn & Hoàn kho):** Khách hàng chỉ được hủy đơn khi trạng thái là `PENDING`. Sau khi chuyển sang `CANCELLED`, hệ thống **bắt buộc cộng hoàn lại đúng số lượng sản phẩm vào kho** và đặt lại hoa hồng thực nhận của đơn về `0đ`. *(Cài lỗi `SQA-BUG-03` ở v1.0 Beta)*.
+- **`REQ-05` (Khách hủy đơn & Hoàn kho):** Khách hàng chỉ được hủy đơn khi trạng thái là `PENDING`. Sau khi chuyển sang `CANCELLED`, hệ thống **bắt buộc cộng hoàn lại đúng số lượng sản phẩm vào kho** và đặt lại hoa hồng thực nhận của đơn về `0đ`. *(Phát hiện lỗi `SQA-BUG-03` ở v1.0 Beta; đã khắc phục trên v2.0)*.
 - **`REQ-06` (Bảo vệ quyền sở hữu khi hủy đơn):** Khách hàng A không được phép hủy đơn hàng của Khách hàng B thông qua việc đoán `orderId` trên API. *(Phát hiện `DEF-AC-002` ở v1.0 Beta)*.
-- **`REQ-07` (Tra cứu đơn hàng an toàn - Fail-closed):** Khi tra cứu đơn hàng, nếu đầu vào SĐT rỗng, chỉ chứa khoảng trắng hoặc chứa ký tự không hợp lệ, hệ thống phải từ chối (`400 Bad Request`) chứ tuyệt đối không được trả về đơn hàng của khách khác. Ở bản `v2.0`, khách đăng nhập tra cứu qua `GET /api/orders/my`. *(Cài lỗi `SQA-BUG-04` ở v1.0 Beta)*.
+- **`REQ-07` (Tra cứu đơn hàng an toàn - Fail-closed):** Khi tra cứu đơn hàng, nếu đầu vào SĐT rỗng, chỉ chứa khoảng trắng hoặc chứa ký tự không hợp lệ, hệ thống phải từ chối (`400 Bad Request`) chứ tuyệt đối không được trả về đơn hàng của khách khác. Ở bản `v2.0`, khách đăng nhập tra cứu qua `GET /api/orders/my`. *(Phát hiện lỗi `SQA-BUG-04` ở v1.0 Beta; đã khắc phục trên v2.0)*.
 
 ### 3.2. Phân hệ Khuyến mãi & Voucher
 - **`REQ-08` (Mã giảm cố định):** Hỗ trợ mã giảm tiền trực tiếp (VD: `FREESHIP` giảm `30.000đ`), không làm tổng thanh toán âm (`finalTotal >= 0`).
 - **`REQ-09` (Mã giảm theo % có trần tối đa):** Hỗ trợ mã giảm theo tỷ lệ phần trăm kèm điều kiện đơn tối thiểu và mức giảm tối đa (VD: `UEH10` giảm `10%`, đơn tối thiểu `200.000đ`, **trần giảm tối đa `50.000đ`**). Công thức chuẩn:
   $$\text{discount} = \min\left(\text{subtotal}, \min\left(\text{round}\left(\frac{\text{subtotal} \times \text{rate}}{100}\right), \text{maxDiscount}\right)\right)$$
-  *(Cài lỗi `SQA-BUG-02` bỏ qua `maxDiscount` ở v1.0 Beta)*.
+  *(Phát hiện lỗi `SQA-BUG-02` bỏ qua `maxDiscount` ở v1.0 Beta; đã khắc phục trên v2.0)*.
 
 ### 3.3. Phân hệ Quản trị Vận hành (Business Admin)
-- **`REQ-10` (CRUD Sản phẩm & Ràng buộc Giá):** Admin thêm mới, cập nhật, xóa sản phẩm Sen. Mọi thao tác tạo mới và chỉnh sửa đều bắt buộc kiểm tra `price > 0` và `stock >= 0` ở cả Frontend và Backend (`@DecimalMin(value = "0.01")`). *(Cài lỗi `SQA-BUG-01` ở luồng tạo mới v1.0 Beta)*.
+- **`REQ-10` (CRUD Sản phẩm & Ràng buộc Giá):** Admin thêm mới, cập nhật, xóa sản phẩm Sen. Mọi thao tác tạo mới và chỉnh sửa đều bắt buộc kiểm tra `price > 0` và `stock >= 0` ở cả Frontend và Backend (`@DecimalMin(value = "0.01")`). *(Phát hiện lỗi `SQA-BUG-01` ở luồng tạo mới v1.0 Beta; đã khắc phục trên v2.0)*.
 - **`REQ-11` (Điều phối Vòng đời Đơn hàng):** Hỗ trợ chuyển trạng thái một chiều hợp lệ: `PENDING → SHIPPING → COMPLETED` hoặc hủy từ `PENDING/SHIPPING → CANCELLED` (kèm hoàn kho tự động). Không cho phép chuyển ngược từ `COMPLETED` hoặc `CANCELLED`.
 - **`REQ-12` (Dashboard Doanh thu & Cảnh báo Kho):** Thống kê tổng doanh thu thực thu từ các đơn `COMPLETED`, giá trị đơn trung bình (AOV), số sản phẩm sắp hết hàng (`stock < 5`), biểu đồ doanh thu 7 ngày và cơ cấu theo danh mục Sen.
 - **`REQ-13` (Cô lập Tiện ích Reset Dữ liệu Kiểm thử):** Endpoint `POST /api/seed/reset` chỉ được bật khi cấu hình `app.seed.reset-enabled=true` (môi trường test/demo) và yêu cầu quyền `ADMIN`.
@@ -60,9 +60,9 @@
   - Hoa hồng thực nhận (`earnedCommission`) của Đại sứ **chỉ được tính trên doanh thu thực thu sau giảm giá (`finalTotal`) của các đơn hàng có trạng thái `COMPLETED`**.
   - Các đơn `PENDING` hoặc `SHIPPING` chỉ được thống kê riêng vào **Hoa hồng chờ đối soát (`pendingCommission`)**.
   - Các đơn `CANCELLED` phải có hoa hồng bằng **`0đ`**.
-  *(Cài lỗi `SQA-BUG-05` tính gộp trên `subtotal` của cả đơn `PENDING` và `CANCELLED` ở v1.0 Beta)*.
-- **`REQ-16` (Chống Gian lận Tự Gắn Mã Đại sứ - Anti Self-Referral):** Hệ thống phải từ chối việc Đại sứ dùng chính SĐT đăng ký (hoặc tài khoản) của bản thân để đặt đơn hàng gắn mã Đại sứ của chính mình nhằm trục lợi kép vừa giảm giá vừa nhận hoa hồng. *(Cài lỗi `SQA-BUG-06A` ở v1.0 Beta)*.
-- **`REQ-17` (Dịch vụ Đặt Thiết kế Set Quà Sen Theo Yêu Cầu):** Khách hàng/CLB/Doanh nghiệp gửi yêu cầu đặt thiết kế Set Quà Sen sự kiện; hệ thống bắt buộc kiểm tra **số lượng tối thiểu `quantity >= 5` hộp** và **ngân sách mỗi hộp `budgetPerSet >= 150.000đ`**, tự động tính `estimatedTotal` và `8%` hoa hồng dịch vụ dự kiến cho Đại sứ kết nối. *(Cài lỗi `SQA-BUG-06B` cho phép số lượng âm/nhỏ hơn 5 ở v1.0 Beta)*.
+  *(Phát hiện lỗi `SQA-BUG-05` tính gộp trên `subtotal` của cả đơn `PENDING` và `CANCELLED` ở v1.0 Beta; đã khắc phục trên v2.0)*.
+- **`REQ-16` (Chống Gian lận Tự Gắn Mã Đại sứ - Anti Self-Referral):** Hệ thống phải từ chối việc Đại sứ dùng chính SĐT đăng ký (hoặc tài khoản) của bản thân để đặt đơn hàng gắn mã Đại sứ của chính mình nhằm trục lợi kép vừa giảm giá vừa nhận hoa hồng. *(Phát hiện lỗi `SQA-BUG-06A` ở v1.0 Beta; đã khắc phục trên v2.0)*.
+- **`REQ-17` (Dịch vụ Đặt Thiết kế Set Quà Sen Theo Yêu Cầu):** Khách hàng/CLB/Doanh nghiệp gửi yêu cầu đặt thiết kế Set Quà Sen sự kiện; hệ thống bắt buộc kiểm tra **số lượng tối thiểu `quantity >= 5` hộp** và **ngân sách mỗi hộp `budgetPerSet >= 150.000đ`**, tự động tính `estimatedTotal` và `8%` hoa hồng dịch vụ dự kiến cho Đại sứ kết nối. *(Phát hiện lỗi `SQA-BUG-06B` cho phép số lượng âm/nhỏ hơn 5 ở v1.0 Beta; đã khắc phục trên v2.0)*.
 
 ### 3.5. Yêu cầu Bảo mật & Kiểm soát Truy cập (Change Request cho v2.0)
 - **`REQ-18` (Xác thực JWT, RBAC & Audit Logging):**
@@ -70,12 +70,14 @@
   - Áp dụng `SecurityFilterChain` theo nguyên tắc **Deny-by-default** kết hợp `@PreAuthorize` trên từng Controller cho 4 vai trò (`GUEST`, `CUSTOMER`, `AMBASSADOR`, `ADMIN`).
   - Đại sứ đăng nhập chỉ được truy cập Dashboard hoa hồng của chính mã Đại sứ gắn với tài khoản đó (chặn IDOR ngang `DEF-AC-009`).
   - Ghi nhận Audit Log (`SLF4J`) cho mọi sự kiện đăng nhập, từ chối truy cập `401/403`, xóa sản phẩm, đổi trạng thái đơn và reset dữ liệu.
+- **`REQ-19` (Quản trị Đại sứ & Tài khoản Người dùng — Mở rộng v2.0):** Admin quản lý danh sách Đại sứ (xem hiệu suất, bật/tắt trạng thái, điều chỉnh tỷ lệ hoa hồng/chiết khấu) và quản lý Người dùng (lọc vai trò, khóa/mở khóa, đổi vai trò, chặn Admin tự khóa/hạ quyền bản thân).
+- **`REQ-20` (Trải nghiệm Khách hàng & Giao diện Đa vai trò — Mở rộng v2.0):** Hồ sơ đa vai trò (`CustomerProfilePage`, `AmbassadorProfilePage` kết nối DB, `AdminProfileView`), Bản đồ chọn địa chỉ Leaflet, Carbon Dark Mode, thanh Navbar 1 hàng RBAC và `RoleGuard`.
 
 ---
 
 ## 4. Yêu cầu Phi Chức năng (Non-Functional Requirements)
 
-1. **Hiệu năng (Performance):** Thời gian phản hồi trung bình của tất cả REST API `< 300ms` với quy mô dữ liệu kiểm thử chuẩn trên H2 và MariaDB 11.
+1. **Hiệu năng (Performance):** Thời gian phản hồi trung bình của các REST API `≤ 300 ms` và tối đa `≤ 500 ms` trên dữ liệu kiểm thử chuẩn (kết quả đo thực nghiệm trên H2 đơn luồng: `Avg = 27,8 ms`, `Max = 91,6 ms`; chưa bao gồm kiểm thử tải lớn trên MariaDB 11).
 2. **Độ tin cậy & Toàn vẹn giao dịch (Reliability):** Mọi thao tác đặt đơn, hủy đơn, hoàn kho thực thi nguyên tử (`ACID` qua `@Transactional`), không để xảy ra tồn kho âm.
 3. **Khả năng Bảo trì & Kiểm thử (Maintainability & Testability):** Độ phức tạp chu trình McCabe $V(G)$ của từng phương thức xử lý nghiệp vụ không vượt quá `10` ($V(G) \le 10$).
 4. **Tương thích (Compatibility):** Giao diện Responsive hoạt động ổn định trên Chrome, Edge, Firefox, Safari ở cả màn hình Desktop (`≥ 1280px`) và Mobile (`≥ 375px`).

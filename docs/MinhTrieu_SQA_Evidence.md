@@ -2,7 +2,7 @@
 
 > Vai trò: **Nhóm trưởng / QA & Inspector** (Quy trình SQA, Rà soát Test Plan & SRS, Ma trận truy vết RTM, Phân tích rủi ro, Audit tuân thủ) | Nhóm: **Nhóm 09**
 > Dự án: **LotusShop (B2A2C – Thương mại Sản phẩm Sen & Thiên nhiên)** | MSSV: **31241027455**
-> Kho mã nguồn: `https://github.com/rtmiue20/SQAQC.git` | Nhánh kiểm thử: `MinhTrieu` (`v1.0-beta`) → Nhánh hoàn chỉnh: `v2.0-production`
+> Kho mã nguồn: `https://github.com/rtmiue20/SQAQC.git` | Mốc nền: `master` (`Tag v1.0.0-beta`, commit `529b622`) → Phiên bản cải tiến: `v2.0-production` (`Tag v2.0.0` `da3cfc4` → HEAD)
 
 ---
 
@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 1 | Thiết lập quy trình IPO, Work Instructions (`WI-01`..`WI-05`) & ma trận RACI | Quy trình SQA/QC & cơ chế Non-conformity | `docs/Bao_cao_SQAQC_AuraShop_Nhom09.docx` (Phần 1) |
 | 2 | Rà soát cá nhân Test Plan v0.1 đối chiếu SRS B2A2C theo checklist 15 tiêu chí | Checklist cá nhân (mục 3), Nhật ký phát hiện (mục 4) | `docs/MinhTrieu_SQA_Evidence.md` & `docs/sqa-defense/02_Test_Plan_RTM_and_Inspection.md` |
-| 3 | Lập Ma trận Truy vết Hai chiều (SRS ↔ Test Plan ↔ Test Cases ↔ Defects) | RTM 18/18 yêu cầu (100% độ bao phủ) | Mục 5 & `docs/sqa-defense/02_Test_Plan_RTM_and_Inspection.md` |
+| 3 | Lập Ma trận Truy vết Hai chiều (SRS ↔ Test Plan ↔ Test Cases ↔ Defects) | RTM 20/20 yêu cầu (100% độ bao phủ) | Mục 5 & `docs/sqa-defense/02_Test_Plan_RTM_and_Inspection.md` |
 | 4 | Phân tích rủi ro nghiệp vụ B2A2C & phân quyền bảo mật | Bảng đánh giá rủi ro `P × I` | Mục 6 & `docs/sqa-defense/03_ACM_and_Full_Defect_Catalog.md` |
 | 5 | Thiết lập cổng kiểm soát CI/CD tự động (Build, JUnit, Static Security Scan, Newman) | GitHub Actions Pipelines (`ci-sqa.yml`, `cd-release.yml`) | `.github/workflows/ci-sqa.yml` (commit `d78908f`) |
 | 6 | Tổng hợp Hồ sơ Bảo vệ Đồ án & nghiệm thu bản vá `v2.0-production` | Bộ 5 tài liệu bảo vệ & Regression Report | `docs/sqa-defense/` |
@@ -21,8 +21,8 @@
 
 ## 2. Quá trình rà soát cá nhân (Desk Check & Inspection)
 
-- **Tài liệu đối chiếu:** Test Plan v0.1, SRS LotusShop B2A2C v1.0 (`REQ-01` → `REQ-18`), mã nguồn thực tế commit `754f147` & `3f0ca50`.
-- **Phương pháp:** Peer/Desk Check theo checklist 15 tiêu chí chuẩn IEEE 829 / ISTQB, đối chiếu từng endpoint của 7 Controller với đặc tả nghiệp vụ B2A2C (Business – Ambassador – Customer).
+- **Tài liệu đối chiếu:** Test Plan v0.1 → v1.0, SRS LotusShop B2A2C (`REQ-01` → `REQ-20`), mã nguồn thực tế commit `529b622` (`v1.0.0-beta`) và `da3cfc4` → HEAD (`v2.0-production`).
+- **Phương pháp:** Peer/Desk Check theo checklist 15 tiêu chí chuẩn IEEE 829 / ISTQB, đối chiếu từng endpoint của 9 Controllers (32 REST API Endpoints) với đặc tả nghiệp vụ B2A2C (Business – Ambassador – Customer).
 - **Thời gian rà soát:** 4.5 giờ (từ ngày `04/12/2026` đến `07/12/2026`).
 - **Công cụ hỗ trợ:** GitHub Issues/PR Template, Markdown RTM, JUnit 5 MockMvc, Postman/Newman, GitHub Actions Static Audit.
 
@@ -38,10 +38,10 @@
 | 2 | Mục tiêu kiểm thử rõ ràng, gắn với mục tiêu chất lượng & bảo mật | Đ | Đ | Xác định rõ mục tiêu phát hiện lỗi nghiệp vụ B2A2C & lỗ hổng phân quyền/bảo mật trên v1.0 Beta |
 | 3 | Nêu rõ phạm vi cần kiểm thử (In-Scope) và ngoài phạm vi (Out-of-Scope) | K | Đ | v0.1 thiếu mục Ngoài phạm vi (cổng thanh toán ngân hàng thật, vận chuyển bên thứ 3) (`F01`) |
 | 4 | Hạng mục kiểm thử bao phủ 100% yêu cầu gồm cả B2A2C Đại sứ & Set Quà | K | Đ | v0.1 bỏ sót nhóm yêu cầu phân quyền, hoa hồng Đại sứ & dịch vụ Set Quà (`F01`) |
-| 5 | Có ma trận truy vết hai chiều (Requirements ↔ Test Cases ↔ Defects) | K | Đ | Đã bổ sung RTM hai chiều phủ kín `REQ-01`..`REQ-18` (`F08`) |
+| 5 | Có ma trận truy vết hai chiều (Requirements ↔ Test Cases ↔ Defects) | K | Đ | Đã bổ sung RTM hai chiều phủ kín `REQ-01`..`REQ-20` (`F08`) |
 | 6 | Chiến lược và 4 mức kiểm thử phù hợp (Static, Integration, API, UI) | Đ | Đ | Kết hợp White-box CFG + JUnit MockMvc + Postman/Newman + UI E2E |
 | 7 | Có tiêu chí vào/ra (Entry/Exit), đình chỉ/tiếp tục rõ ràng | K | Đ | Bổ sung ngưỡng Exit: 0 lỗi S1/S2 mở, Pass rate ≥ 95%, 100% endpoint Admin trả 401/403 (`F02`) |
-| 8 | Tiêu chí đạt/không đạt định lượng được (NFR & SLA phản hồi API) | K | Đ | Đổi từ "chạy nhanh" sang ngưỡng định lượng API `< 300ms` trên H2/MariaDB (`F10`) |
+| 8 | Tiêu chí đạt/không đạt định lượng được (NFR & SLA phản hồi API) | K | Đ | Đổi từ "chạy nhanh" sang ngưỡng định lượng API `Avg ≤ 300ms`, `Max ≤ 500ms` (`F10`) |
 | 9 | Mô tả đầy đủ môi trường kiểm thử (JDK 21, Node 20, MariaDB 11 / H2) | K | Đ | Chuẩn hóa cấu hình local & GitHub Actions Ubuntu Runner (`F04`, `F06`) |
 | 10 | Phân công vai trò & trách nhiệm RACI cụ thể cho 5 thành viên | K | Đ | Đã lập bảng RACI rõ ràng cho QA, QC, Dev, Reviewer, Static Analyst (`F07`) |
 | 11 | Có lịch trình theo mốc kiểm thử & đóng lỗi rõ ràng | K | Đ | Chia 5 giai đoạn theo quy trình `WI-01` → `WI-05` (`F03`) |
@@ -89,9 +89,11 @@
 | `REQ-15` | Tính hoa hồng Đại sứ chính xác trên `finalTotal` của đơn `COMPLETED` (đơn hủy = 0đ) | `TP-15` | `TC-B2A-05`, `sqaBug05_ambassadorCommission` | **`SQA-BUG-05`** | Fixed & Verified |
 | `REQ-16` | Chặn Đại sứ tự dùng SĐT cá nhân đặt đơn gắn mã của chính mình (Anti Self-Referral) | `TP-16` | `TC-B2A-06A`, `sqaBug06_selfReferral` | **`SQA-BUG-06A`** | Fixed & Verified |
 | `REQ-17` | Dịch vụ đặt Set Quà Sen thiết kế riêng (`quantity ≥ 5`, `budgetPerSet ≥ 150.000đ`) | `TP-17` | `TC-B2A-06B`, `sqaBug06_giftRequest` | **`SQA-BUG-06B`**, **`DEF-AC-010`** | Fixed & Verified |
-| `REQ-18` | Xác thực JWT & phân quyền RBAC 4 vai trò (`Guest`, `Customer`, `Ambassador`, `Admin`) + Audit Log | `TP-18` | `TC-AC-01..12` (`AccessControlSecurityTest`) | **`DEF-AC-001`..`009`** | Fixed & Verified |
+| `REQ-18` | Xác thực JWT & phân quyền RBAC 4 vai trò (`Guest`, `Customer`, `Ambassador`, `Admin`) + Audit Log | `TP-18` | `TC-AC-01..13` (`AccessControlSecurityTest`) | **`DEF-AC-001`..`009`** | Fixed & Verified |
+| `REQ-19` | Admin quản trị Đại sứ (hiệu suất, hoa hồng) & Người dùng (khóa/mở khóa, đổi vai trò, chặn tự khóa) | `TP-19` | `TC-AC-14` (`tcAc14_adminAmbassadorAndUserEndpointsRbac`) | Mở rộng v2.0 | Verified |
+| `REQ-20` | Hồ sơ đa vai trò, Bản đồ Leaflet, Carbon Dark Mode, Navbar 1 hàng RBAC & `RoleGuard` | `TP-20` | `TC-AC-15` + UI E2E + `tsc --noEmit` & Vite Build | Mở rộng v2.0 | Verified |
 
-- **Độ bao phủ yêu cầu (Requirement Coverage):** Dự thảo v0.1 đạt `8/18 (44.4%)` → Bản chính thức v1.0 đạt **`18/18 (100%)`**.
+- **Độ bao phủ yêu cầu (Requirement Coverage):** Dự thảo v0.1 đạt `8/18 (44.4%)` → Bản v1.0 đạt `18/18 (100%)` → Bản chuẩn hóa v2.0 đạt **`20/20 (100%)`**.
 
 ---
 

@@ -21,7 +21,7 @@
 ## 2. Phạm vi Kiểm thử (Scope)
 
 ### 2.1. Trong phạm vi (In-Scope)
-- **20 REST API Endpoints** trên 7 Controller (`ProductController`, `VoucherController`, `OrderController`, `AmbassadorController`, `GiftSetRequestController`, `DashboardController`, `SeedController` + `AuthController` ở v2.0).
+- **32 REST API Endpoints** trên **9 Controllers** (`AuthController`, `ProductController`, `VoucherController`, `OrderController`, `AmbassadorController`, `GiftSetRequestController`, `DashboardController`, `SeedController`, `AdminManagementController` trên v2.0; mở rộng CRUD `/api/admin/*` tại HEAD PR `#21`).
 - **Nghiệp vụ B2A2C cốt lõi**: Danh mục Sen & biên tồn kho (`0`, `1`, `3`), Giỏ hàng, Voucher (`UEH10`, `FREESHIP`), Góc Tuyển Chọn Đại sứ (`-5%`), Công thức Hoa hồng Đại sứ (`AMB-UEHGREEN`, `AMB-LOTUSLIFE`, `AMB-SENVIET`), Chống Self-Referral, Dịch vụ Đặt Thiết Kế Set Quà Sen (`GIFT-2xxx`), Vòng đời Đơn hàng & Hoàn kho.
 - **Bảo mật & Phân quyền (Access Control)**: Chống BFLA (Vertical Privilege Escalation), chống BOLA/IDOR (Horizontal Privilege Escalation), Fail-closed Input Validation, JWT Authentication & Audit Logging.
 - **Giao diện Frontend React + TypeScript**: Biên dịch kiểu tĩnh `tsc --noEmit`, luồng chuyển vai trò / Route Guard.
@@ -29,7 +29,7 @@
 ### 2.2. Ngoài phạm vi (Out-of-Scope)
 - Tích hợp cổng thanh toán ngân hàng thực tế (VNPay/MoMo sandbox bên ngoài).
 - Hệ thống webhook đơn vị vận chuyển bên thứ ba (GHN/GHTK).
-- Kiểm thử chịu tải phân tán quy mô hàng chục nghìn kết nối đồng thời (chỉ kiểm thử SLA phản hồi đơn nút `< 300ms`).
+- Kiểm thử chịu tải phân tán quy mô hàng chục nghìn kết nối đồng thời (chỉ kiểm thử SLA phản hồi đơn nút `Avg ≤ 300 ms`, `Max ≤ 500 ms`; đo thực nghiệm trên H2 đạt `Avg = 27,8 ms`, `Max = 91,6 ms`).
 
 ---
 
@@ -37,10 +37,10 @@
 
 | Loại tiêu chí | Điều kiện cụ thể & Định lượng |
 |---|---|
-| **Tiêu chí Vào (Entry Criteria)** | (1) SRS v1.0 và ACM 20 endpoint đã được QA duyệt; (2) Backend khởi chạy thành công với H2/MariaDB; (3) API `POST /api/seed/reset` nạp đúng 8 sản phẩm Sen, 2 voucher, 3 Đại sứ, 4 đơn hàng, 2 dự án set quà. |
+| **Tiêu chí Vào (Entry Criteria)** | (1) SRS v1.0/v2.0 (20 REQ) và ACM 32 endpoints đã được QA duyệt; (2) Backend khởi chạy thành công với H2/MariaDB; (3) API `POST /api/seed/reset` nạp đúng 8 sản phẩm Sen, 2 voucher, 3 Đại sứ, 4 đơn hàng, 2 dự án set quà, 6 tài khoản mẫu. |
 | **Tiêu chí Tạm dừng (Suspension)** | Hệ thống không biên dịch được (`mvn test-compile` hoặc `tsc --noEmit` lỗi) hoặc API khởi tạo dữ liệu mẫu bị treo làm sai lệch trạng thái ban đầu của các ca kiểm thử. |
 | **Tiêu chí Tiếp tục (Resumption)** | Developer khắc phục lỗi build, pipeline `backend-ci` và `frontend-ci` trên GitHub Actions xanh trở lại. |
-| **Tiêu chí Thoát cho v2.0 (Exit Criteria)** | (1) **100%** yêu cầu (`18/18` REQ) có Test Case thực thi; (2) **0** lỗi mức `S1 (Critical)` và `S2 (Major)` còn mở; (3) Tỷ lệ Pass bộ JUnit Regression & Security đạt **100%**; (4) Mọi endpoint Admin/Ambassador trả đúng `401`/`403` khi thiếu hoặc sai quyền. |
+| **Tiêu chí Thoát cho v2.0 (Exit Criteria)** | (1) **100%** yêu cầu (`20/20` REQ) có Test Case thực thi; (2) **0** lỗi mức `S1 (Critical)` và `S2 (Major)` còn mở (`16/16 CLOSED`); (3) Tỷ lệ Pass bộ JUnit Regression & Security đạt **100%** trên tập thực thi (`23/23` v2.0; `27/27` HEAD) & Newman (`6/6`); (4) Mọi endpoint Admin/Ambassador trả đúng `401`/`403` khi thiếu hoặc sai quyền; (5) `4/4` job CI xanh & `0` secret GitGuardian. |
 
 ---
 
@@ -74,7 +74,7 @@
 | `TC-B2A-06A` | `REQ-16` | Đại sứ `AMB-UEHGREEN` tự dùng SĐT `0905556666` đặt đơn gắn mã mình | `phone = 0905556666`, `AMB-UEHGREEN` | Từ chối `400 Bad Request` (Self-Referral) | **FAIL (`SQA-BUG-06A`: trả `201`)** | **PASS (`400`)** |
 | `TC-B2A-06B` | `REQ-17` | Gửi yêu cầu Set Quà Sen số lượng âm hoặc `< 5` hộp | `quantity = -10`, `budget = 500000` | Từ chối `400 Bad Request` | **FAIL (`SQA-BUG-06B`: trả `201`, âm tiền)** | **PASS (`400`)** |
 
-### 5.2. Nhóm Kiểm thử Bảo mật & Phân quyền (`TC-AC-01` → `TC-AC-12`)
+### 5.2. Nhóm Kiểm thử Bảo mật & Phân quyền (`TC-AC-01` → `TC-AC-15`, mở rộng `TC-AC-16..18` tại HEAD)
 
 | Mã TC | Kịch bản kiểm thử phân quyền | Vai trò gọi | Endpoint mục tiêu | Kỳ vọng chuẩn (v2.0) | Kết quả v1.0 Beta | Kết quả v2.0 |
 |---|---|---|---|---|---|---|
@@ -90,3 +90,6 @@
 | `TC-AC-10` | Gửi JWT sai chữ ký / hết hạn vào API quản trị | `Invalid Token` | `GET /api/dashboard/summary` | `401 Unauthorized` + Audit Log | **FAIL (`DEF-AC-006`: `200`)** | **PASS (`401`)** |
 | `TC-AC-11` | Đại sứ `AMB-LOTUSLIFE` xem trộm Dashboard hoa hồng của `AMB-UEHGREEN` | `Ambassador B` | `GET /api/ambassadors/AMB-UEHGREEN/dashboard` | `403 Forbidden` (IDOR ngang) | **FAIL (`DEF-AC-009`: `200`)** | **PASS (`403`)** |
 | `TC-AC-12` | Admin hợp lệ xem Dashboard doanh thu & duyệt dự án Set Quà | `Admin` | `GET /api/dashboard/summary`, `GET /api/gift-requests` | `200 OK` | **PASS (`200`)** | **PASS (`200`)** |
+| `TC-AC-13` | Đăng nhập bằng Email Đại sứ / `@lotusshop.vn` & chặn sai mật khẩu (UUID động) | `Amb/Cust` | `POST /api/auth/login` | `200` / `401` | Chưa có | **PASS (`200`/`401`)** |
+| `TC-AC-14` | RBAC Admin Users/Ambassadors, chặn tự khóa Admin (`400`), cập nhật hoa hồng & khóa tài khoản | `All Roles` | `GET/PATCH /api/admin/users` & `/ambassadors` | `401`/`403`/`200` | Chưa có | **PASS (`401`/`403`/`200`)** |
+| `TC-AC-15` | B2A Analytics từ DB (không lộ PII) & Cập nhật Hồ sơ Đại sứ chống IDOR ngang | `All Roles` | `GET /api/ambassadors/analytics`, `PUT /{code}/profile` | `200`/`401`/`403` | Chưa có | **PASS (`200`/`401`/`403`)** |

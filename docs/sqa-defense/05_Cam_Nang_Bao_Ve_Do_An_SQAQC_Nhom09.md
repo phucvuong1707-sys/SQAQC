@@ -17,8 +17,8 @@ Tài liệu này gom toàn bộ **kịch bản thuyết trình**, **kịch bản
 
 | Thời lượng | Thành viên | Nội dung trình bày cốt lõi | Tài liệu chiếu |
 |---|---|---|---|
-| **0:00 – 2:30** | **Nguyễn Văn Minh Triều** (`31241027455` – QA Lead) | Tầm nhìn LotusShop B2A2C, chiến lược 2 phiên bản (`v1.0 Beta` vs `v2.0`), quy trình IPO 5 bước, RACI, kết quả Inspection Test Plan (`26.7% → 100%`) và RTM `18/18` yêu cầu. | `01_SRS`, `02_Test_Plan`, `MinhTrieu_SQA_Evidence.md` |
-| **2:30 – 5:00** | **Hà Ngọc Thiện** (`31241021658` – Reviewer) | Ma trận phân quyền ACM 4 vai trò (`Guest`, `Customer`, `Ambassador`, `Admin`) trên 20 API Endpoints; chỉ ra khoảng trống thiết kế SRS ban đầu và kết quả Code Review Checklist. | `03_ACM_and_Full_Defect_Catalog.md` |
+| **0:00 – 2:30** | **Nguyễn Văn Minh Triều** (`31241027455` – QA Lead) | Tầm nhìn LotusShop B2A2C, chiến lược 2 phiên bản (`v1.0 Beta` vs `v2.0`), quy trình IPO 5 bước, RACI, kết quả Inspection Test Plan (`26.7% → 100%`; `15/15` tiêu chí, đóng `14/14` `F01–F14`) và RTM `20/20` yêu cầu. | `01_SRS`, `02_Test_Plan`, `MinhTrieu_SQA_Evidence.md` |
+| **2:30 – 5:00** | **Hà Ngọc Thiện** (`31241021658` – Reviewer) | Ma trận phân quyền ACM 4 vai trò (`Guest`, `Customer`, `Ambassador`, `Admin`) trên `32` REST API Endpoints (`9` Controllers); chỉ ra khoảng trống thiết kế SRS ban đầu và kết quả Code Review Checklist. | `03_ACM_and_Full_Defect_Catalog.md` |
 | **5:00 – 7:30** | **Triệu Nguyễn Huỳnh Khang** (`31241022785` – Static Analyst) | Phân tích hộp trắng CFG & McCabe $V(G)$ cho `lookupByPhone` ($V(G)=4$, 3/4 nhánh fail-open lộ đơn) và lỗi vòng lặp tính hoa hồng Đại sứ `AMB-UEHGREEN` (`SQA-BUG-05`). | `04_WhiteBox_CFG` & `docs/cfg_lookupByPhone.png` |
 | **7:30 – 10:00** | **Ngô Trọng Phúc** (`31241020074` – QC) | Live Demo tái hiện nhanh lỗi trên bản `v1.0 Beta` (lộ đơn `@@@`, hoa hồng khống `578.400đ`, IDOR hủy đơn khách khác bằng Postman Collection Runner). | Giao diện Web `v1.0` & Postman |
 | **10:00 – 12:00** | **Nguyễn Phúc Vương** (`31241025017` – Developer) | Demo chuyển sang nhánh `v2.0-production`: kiến trúc Spring Security 6 + JWT + RBAC, chạy `.\mvnw.cmd test` xanh 100% toàn bộ Regression & Security Suite, tổng kết CI/CD GitHub Actions. | Nhánh `v2.0-production` & GitHub Actions |
@@ -27,7 +27,7 @@ Tài liệu này gom toàn bộ **kịch bản thuyết trình**, **kịch bản
 
 ## 3. Kịch bản Live Demo Đối chiếu `v1.0 Beta` ↔ `v2.0 Production` (Mượt & Không Rủi Ro)
 
-### Bước A — Demo Bản `v1.0 Beta` (Đang ở nhánh `MinhTrieu`)
+### Bước A — Demo Bản `v1.0 Beta` (Tag `v1.0.0-beta`, commit `529b622`)
 1. Chạy Backend (chế độ H2 cực nhanh không lo lệch mật khẩu DB trên máy chiếu):
    ```powershell
    cd backend
@@ -49,9 +49,9 @@ git checkout v2.0-production
 cd backend
 .\mvnw.cmd test
 ```
-- Chiếu màn hình terminal: **Toàn bộ Test Nghiệp vụ + 12 Test Bảo mật JWT/RBAC (`AccessControlSecurityTest`) PASS 100%!**
+- Chiếu màn hình terminal: **Toàn bộ Test Nghiệp vụ + Bảo mật JWT/RBAC (`23/23` JUnit tại mốc v2.0; mở rộng `27/27` tại HEAD PR `#21`) PASS 100%!**
 - Khởi chạy lại `v2.0-production` trên trình duyệt:
-  - Giao diện có **Đăng nhập JWT** với tài khoản mẫu 1-click (`Admin`, `Đại sứ CLB UEH Green`, ` Đại sứ Thảo Liên`, `Khách hàng Minh Anh`).
+  - Giao diện có **Đăng nhập JWT Split-Screen** (không hardcode mật khẩu, không chọn vai trò giả định) cho 3 phân hệ (`Admin`, `Ambassador`, `Customer`).
   - Khách chưa đăng nhập hoặc Đại sứ A không thể xem trộm Dashboard của Đại sứ B (`403 Forbidden`).
   - Hoa hồng `AMB-UEHGREEN` hiển thị chuẩn xác **`325.200 ₫`**; tra cứu `@@@` bị chặn `400`; `UEH10` khóa đúng trần `50.000 ₫`; hủy đơn hoàn kho chính xác; Đại sứ tự mua bằng SĐT cá nhân bị chặn Self-Referral!
 

@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Ma trận Quyền Truy cập B2A2C (Access Control Matrix – 20 Endpoints)
+## 1. Ma trận Quyền Truy cập B2A2C (Access Control Matrix – 32 REST API Endpoints trên 9 Controllers)
 
 Ký hiệu: `C` = Create, `R` = Read, `U` = Update, `D` = Delete, `own` = chỉ dữ liệu thuộc chủ sở hữu tài khoản, `—` = Từ chối (`401`/`403`).
 
@@ -32,6 +32,14 @@ Ký hiệu: `C` = Create, `R` = Read, `U` = Update, `D` = Delete, `own` = chỉ 
 | 18 | Đơn hàng | `POST /api/orders/{id}/customer-cancel` | `—` | `U (own)` | `—` | `U` | Không kiểm chủ đơn (`DEF-AC-002`) + `SQA-BUG-03` | Kiểm tra chủ đơn / SĐT xác nhận + Hoàn kho |
 | 19 | Quản trị Đơn | `GET /api/orders` & `PATCH /api/orders/{id}/status` | `—` | `—` | `—` | `R, U` | Public (`DEF-AC-001`, `004`) | `ROLE_ADMIN` + Audit Log |
 | 20 | Dashboard & Seed | `GET /api/dashboard/summary` & `POST /api/seed/reset` | `—` | `—` | `—` | `R, D+C` | Public (`DEF-AC-003`, `005`) | `ROLE_ADMIN` + cờ `app.seed.reset-enabled` |
+| 21 | Xác thực [Mở rộng v2.0] | `POST /api/auth/register` | `C` | `—` | `—` | `—` | Chưa tồn tại | Public – Tạo tài khoản `CUSTOMER` (BCrypt) |
+| 22 | B2A Analytics [Mở rộng v2.0] | `GET /api/ambassadors/analytics` | `R` | `R` | `R` | `R` | Chưa tồn tại | Public – Chỉ số tổng hợp từ DB, không lộ PII |
+| 23 | Hồ sơ Đại sứ [Mở rộng v2.0] | `PUT /api/ambassadors/{code}/profile` | `—` | `—` | `U (own code)` | `U (all)` | Chưa tồn tại | `@PreAuthorize` + Chống IDOR ngang theo `ambassadorCode` |
+| 24 | Đơn hàng cá nhân [Mở rộng v2.0] | `GET /api/orders/my` | `—` | `R (own)` | `R (own)` | `R (own)` | Chưa tồn tại | JWT bắt buộc – Chỉ trả đơn của chủ sở hữu |
+| 25–27 | Quản trị Đại sứ [Mở rộng v2.0] | `GET /api/admin/ambassadors`; `PATCH /{id}/status` & `/commission` | `—` | `—` | `—` | `R, U` | Chưa tồn tại | `ROLE_ADMIN` (`AdminManagementController`) + Audit Log |
+| 28–30 | Quản trị Người dùng [Mở rộng v2.0] | `GET /api/admin/users`; `PATCH /{id}/status` & `/role` | `—` | `—` | `—` | `R, U` | Chưa tồn tại | `ROLE_ADMIN` + Chặn tự khóa/hạ quyền Admin |
+
+> *Ghi chú phạm vi kiểm thử trên 32 REST API Endpoints (đồng bộ Bảng 15a báo cáo Vòng 2):* **22/32 endpoints (68,75%)** đã được kiểm thử đầy đủ (Happy path + Biên/Âm + RBAC/IDOR tự động); **10/32 endpoints (31,25%)** mới kiểm thử một phần (Smoke/Manual UI). Riêng nhánh HEAD sau PR `#21` bổ sung thêm nhóm CRUD thống nhất `/api/admin/*` kèm 4 test methods mới (tổng `27/27` JUnit PASS).
 
 ---
 
